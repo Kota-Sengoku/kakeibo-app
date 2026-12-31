@@ -14,6 +14,7 @@
 | `src/release.json` | 公開のお知らせと、Workerの版(下の「公開の仕方」) |
 | `tests/` | テスト(`node tests/run-all.mjs` で、全部動く) |
 | `tools/release.mjs` | `src/` を、公開用の場所にコピーする道具 |
+| `places/` | 地図の公開データから作った、店名の印とカテゴリーの表。AIも分からない店に使う(安定版とベータ版で共通。作り方は `tools/places.py`、出典は `places/NOTICE.md`) |
 | 最上位の `index.html` など | **安定版**(GitHub Pagesで公開される場所。直接は、直さない) |
 | `beta/` | **ベータ版**(自分だけが先に試す場所) |
 

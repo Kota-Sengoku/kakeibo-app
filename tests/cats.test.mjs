@@ -81,3 +81,9 @@ ok(!get('CAT_NAMES').includes('趣味') && get('S.settings.rules.some(r=>r.cat==
 const m3 = Object.fromEntries(get('all()').map(t => [t.merchant, t]));
 ok(m3['ヨガスタジオクラブ会費'].review === true && get("CATS[all().find(t=>t.merchant==='ヨガスタジオクラブ会費').category]") !== undefined, '消えたカテゴリーの取引は、判定し直されて要確認に戻る');
 ok(get('donut([["趣味",1000]],1000)').includes('stroke="#6B6585"') || get('donut([["趣味",1000]],1000)').includes('undefined') === false, '削除済みカテゴリーでも、グラフの色が壊れない');
+
+// --- 店名の一部だけに反応して、違うカテゴリーになっていたもの ---
+const mr = classify(['スーパーホテル - スーパーホテル横浜・関内', 'ラ・オハナ - La ohana横浜本牧店', 'リブレ京成 - 青砥駅前店', '業務スーパー 上大岡店', 'ANA', 'ＪＡＬ　ＰＬＡＺＡ', 'JALパック', 'ETC利用', '京成電鉄']);
+ok(mr['スーパーホテル - スーパーホテル横浜・関内'].category === '旅行', 'スーパーホテル → 旅行(「スーパー」に反応しない)');
+ok(mr['ラ・オハナ - La ohana横浜本牧店'].category === '食費' && mr['リブレ京成 - 青砥駅前店'].category === '食費', 'ラ・オハナ、リブレ京成 → 食費');
+ok(mr['業務スーパー 上大岡店'].category === '食費' && ['ANA', 'ＪＡＬ　ＰＬＡＺＡ', 'JALパック', 'ETC利用', '京成電鉄'].every((k) => mr[k].category === '交通'), '業務スーパー、ANA・JAL・ETC・京成電鉄は、今までどおり');

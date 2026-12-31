@@ -257,8 +257,8 @@ const P2P_TYPES = ['受け取った金額','送った金額'];
 const SMALL_KANA = {'ァ':'ア','ィ':'イ','ゥ':'ウ','ェ':'エ','ォ':'オ','ッ':'ツ','ャ':'ヤ','ュ':'ユ','ョ':'ヨ','ヮ':'ワ','ヵ':'カ','ヶ':'ケ'};
 const kn = s => String(s||'').normalize('NFKC').replace(/[ァィゥェォッャュョヮヵヶ]/g,c=>SMALL_KANA[c]).replace(/[－‐‑–—―ｰ-]/g,'ー');
 const RULES = [
-  ['食費', /スーパー|コンビニ|セブン|ローソン|ファミリーマート|ファミマ|ミニストップ|マクドナルド|モスバーガー|ケンタッキー|吉野家|すき家|松屋|なか卯|ガスト|サイゼリヤ|ココイチ|丸亀|はなまる|スシロー|くら寿司|ダイニング|食堂|学食|生協|カフェ|珈琲|コーヒー|スターバックス|スタバ|starbucks|ドトール|タリーズ|コメダ|上島珈琲|ベローチェ|レストラン|ラーメン|居酒屋|弁当|ベーカリー|パン|ケーキ|イオン|ライフ|西友|オーケー|業務スーパー|ウーバーイーツ|ウーバー|uber ?eats|出前館|デリバリー|シァル|cial|いなげや|三浦屋|ウェンディーズ|ファーストキッチン|大戸屋|ミライザカ|串|刺身|駅弁|中華|ごはん|定食|寿司|すし|鮨|うどん|そば|蕎麦|焼肉|焼鳥|カレー|ピザ|牛丼|ハンバーガー|パスタ|惣菜|菓子|給食|日高屋|やよい軒|ゼッテリア|山岡家|ゴンチャ|リンガーハット|料理|ヨーカドー|ビッグエー|マルエツ|まいばすけっと|サミット|ヤオコー|フレスコ|cafe|\bbar\b|bakery|bread|deli|kitchen|restaurant|coffee|diner|pizza|ramen|sushi|デイリーヤマザキ|ヤマザキデイリー|ポプラ|セイコーマート|ニューデイズ|newdays|ナチュラルローソン|ローソンストア100|7.?eleven|lawson|family ?mart|ministop|daily ?yamazaki|成城石井|カスミ|ベルク|ヨークベニマル|ヨークマート|コープ|生活協同|東急ストア|オオゼキ|京急ストア|相鉄ローゼン|サンエー|マックスバリュ|マルナカ|平和堂|ゆめタウン|アピタ|ピアゴ|ユニー|ラ・?ムー|トライアル|ダイエー|イトーヨーカドー|イトーヨーカ堂|コストコ|costco|ロピア|ヤマザワ|オーケーストア|いなげや|マルヤ|フジグラン|ユアーズ|アルビス|バロー|ライフコーポレーション|ヨークフーズ|ザ・?ビッグ|ビッグハウス|miniピアゴ|スーパーマーケット|ベイシア|カワチ食品|mcdonald|マクド|モスバーガー|ロッテリア|lotteria|バーガーキング|burger ?king|フレッシュネス|ケンタ|kfc|吉牛|てんや|天丼|かつや|松のや|松乃家|ほっともっと|ほっかほか|オリジン弁当|ココス|ジョナサン|バーミヤン|夢庵|ステーキガスト|しゃぶ葉|サイゼ|デニーズ|ロイヤルホスト|びっくりドンキー|ビッグボーイ|ステーキ宮|いきなり!?ステーキ|ブロンコビリー|フライングガーデン|サブウェイ|subway|ミスタードーナツ|ミスド|クリスピークリーム|サーティワン|ハーゲンダッツ|コールドストーン|不二家|すかいらーく|ガストロ|一蘭|天下一品|幸楽苑|来来亭|蒙古タンメン|中本|魁力屋|王将|8番らーめん|長崎ちゃんぽん|ちゃんぽん|丸亀製麺|讃岐|ゆで太郎|富士そば|小諸そば|杵屋|資さん|餃子|担々麺|つけ麺|はま寿司|かっぱ寿司|魚べい|元気寿司|銚子丸|回転寿司|鳥貴族|串カツ田中|串カツ|磯丸|魚民|白木屋|笑笑|和民|ワタミ|庄や|大庄|甘太郎|養老乃瀧|土間土間|塚田農場|金の蔵|焼き鳥|やきとり|牛角|焼肉きんぐ|安楽亭|叙々苑|牛繁|ワンカルビ|やきにくライク|焼き肉|しゃぶしゃぶ|すき焼|ステーキ|タリーズ|サンマルク|ルノアール|エクセルシオール|プロント|カフェ・ド・クリエ|星乃珈琲|珈琲館|ブルーボトル|ダンキン|ゴディバ|ピザーラ|ドミノ|ピザハット|ココ壱|coco壱|カレーハウス|スープストック|ヴィドフランス|ドンク|アンデルセン|ブーランジェ|リトルマーメイド|ブランジェ|wolt|ウォルト|メニュー|menu|フードパンダ|foodpanda|ヨシケイ|オイシックス|oisix|らでぃっしゅぼーや|パルシステム|生協|銀だこ|築地銀だこ|カルビ|とんかつ|天ぷら|うなぎ|鰻|海鮮|丼|串揚げ|もんじゃ|お好み焼|たこ焼|たい焼|アイス|ジェラート|クレープ|スイーツ|パティスリー|洋菓子|和菓子|饅頭|団子|煎餅|せんべい|パーラー|ビストロ|トラットリア|イタリアン|フレンチ|ダイナー|バル|ビアホール|ビアガーデン|酒場|酒蔵|酒屋|リカー|リカーショップ|やまや|カクヤス/i],
-  ['交通', /suica|スイカ|ケイタイケツサイ|pasmo|パスモ|icoca|jr|電鉄|鉄道|メトロ|地下鉄|バス|タクシー|交通|新幹線|航空|ana|jal|etc|高速|駐車|ガソリン|eneos|出光|hello ?cycling|バイクシェア|luup|コミュニティサイ|ジェイアール|テツド|京王|小田急|東急|京急|西武|東武|京成|相鉄|阪急|阪神|近鉄|南海|名鉄|西鉄|京阪|都営|東京メトロ|ゆりかもめ|モノレール|りんかい線|市営地下鉄|市営バス|都バス|ジェイアール|ピーチ|peach|ジェットスター|jetstar|スカイマーク|skymark|スターフライヤー|エアドゥ|airdo|ソラシド|フジドリーム|シェル|コスモ石油|キグナス|アポロステーション|サービスエリア|パーキング|タイムズ|三井のリパーク|リパーク|コインパーキング|ネクスコ|nexco|首都高|阪神高速|レンタカー|オリックスレンタ|トヨタレンタ|ニッポンレンタ|カーシェア|ジャパンタクシー|japantaxi|日本交通|第一交通|国際自動車|go ?タクシー|s\.?ride|ウィラー|willer|フェリー|ガソリンスタンド|スタンド/i],
+  ['食費', /スーパー(?!ホテル)|リブレ京成|ラ・オハナ|la ohana|コンビニ|セブン|ローソン|ファミリーマート|ファミマ|ミニストップ|マクドナルド|モスバーガー|ケンタッキー|吉野家|すき家|松屋|なか卯|ガスト|サイゼリヤ|ココイチ|丸亀|はなまる|スシロー|くら寿司|ダイニング|食堂|学食|生協|カフェ|珈琲|コーヒー|スターバックス|スタバ|starbucks|ドトール|タリーズ|コメダ|上島珈琲|ベローチェ|レストラン|ラーメン|居酒屋|弁当|ベーカリー|パン|ケーキ|イオン|ライフ|西友|オーケー|業務スーパー|ウーバーイーツ|ウーバー|uber ?eats|出前館|デリバリー|シァル|cial|いなげや|三浦屋|ウェンディーズ|ファーストキッチン|大戸屋|ミライザカ|串|刺身|駅弁|中華|ごはん|定食|寿司|すし|鮨|うどん|そば|蕎麦|焼肉|焼鳥|カレー|ピザ|牛丼|ハンバーガー|パスタ|惣菜|菓子|給食|日高屋|やよい軒|ゼッテリア|山岡家|ゴンチャ|リンガーハット|料理|ヨーカドー|ビッグエー|マルエツ|まいばすけっと|サミット|ヤオコー|フレスコ|cafe|\bbar\b|bakery|bread|deli|kitchen|restaurant|coffee|diner|pizza|ramen|sushi|デイリーヤマザキ|ヤマザキデイリー|ポプラ|セイコーマート|ニューデイズ|newdays|ナチュラルローソン|ローソンストア100|7.?eleven|lawson|family ?mart|ministop|daily ?yamazaki|成城石井|カスミ|ベルク|ヨークベニマル|ヨークマート|コープ|生活協同|東急ストア|オオゼキ|京急ストア|相鉄ローゼン|サンエー|マックスバリュ|マルナカ|平和堂|ゆめタウン|アピタ|ピアゴ|ユニー|ラ・?ムー|トライアル|ダイエー|イトーヨーカドー|イトーヨーカ堂|コストコ|costco|ロピア|ヤマザワ|オーケーストア|いなげや|マルヤ|フジグラン|ユアーズ|アルビス|バロー|ライフコーポレーション|ヨークフーズ|ザ・?ビッグ|ビッグハウス|miniピアゴ|スーパーマーケット|ベイシア|カワチ食品|mcdonald|マクド|モスバーガー|ロッテリア|lotteria|バーガーキング|burger ?king|フレッシュネス|ケンタ|kfc|吉牛|てんや|天丼|かつや|松のや|松乃家|ほっともっと|ほっかほか|オリジン弁当|ココス|ジョナサン|バーミヤン|夢庵|ステーキガスト|しゃぶ葉|サイゼ|デニーズ|ロイヤルホスト|びっくりドンキー|ビッグボーイ|ステーキ宮|いきなり!?ステーキ|ブロンコビリー|フライングガーデン|サブウェイ|subway|ミスタードーナツ|ミスド|クリスピークリーム|サーティワン|ハーゲンダッツ|コールドストーン|不二家|すかいらーく|ガストロ|一蘭|天下一品|幸楽苑|来来亭|蒙古タンメン|中本|魁力屋|王将|8番らーめん|長崎ちゃんぽん|ちゃんぽん|丸亀製麺|讃岐|ゆで太郎|富士そば|小諸そば|杵屋|資さん|餃子|担々麺|つけ麺|はま寿司|かっぱ寿司|魚べい|元気寿司|銚子丸|回転寿司|鳥貴族|串カツ田中|串カツ|磯丸|魚民|白木屋|笑笑|和民|ワタミ|庄や|大庄|甘太郎|養老乃瀧|土間土間|塚田農場|金の蔵|焼き鳥|やきとり|牛角|焼肉きんぐ|安楽亭|叙々苑|牛繁|ワンカルビ|やきにくライク|焼き肉|しゃぶしゃぶ|すき焼|ステーキ|タリーズ|サンマルク|ルノアール|エクセルシオール|プロント|カフェ・ド・クリエ|星乃珈琲|珈琲館|ブルーボトル|ダンキン|ゴディバ|ピザーラ|ドミノ|ピザハット|ココ壱|coco壱|カレーハウス|スープストック|ヴィドフランス|ドンク|アンデルセン|ブーランジェ|リトルマーメイド|ブランジェ|wolt|ウォルト|メニュー|menu|フードパンダ|foodpanda|ヨシケイ|オイシックス|oisix|らでぃっしゅぼーや|パルシステム|生協|銀だこ|築地銀だこ|カルビ|とんかつ|天ぷら|うなぎ|鰻|海鮮|丼|串揚げ|もんじゃ|お好み焼|たこ焼|たい焼|アイス|ジェラート|クレープ|スイーツ|パティスリー|洋菓子|和菓子|饅頭|団子|煎餅|せんべい|パーラー|ビストロ|トラットリア|イタリアン|フレンチ|ダイナー|バル|ビアホール|ビアガーデン|酒場|酒蔵|酒屋|リカー|リカーショップ|やまや|カクヤス/i],
+  ['交通', /suica|スイカ|ケイタイケツサイ|pasmo|パスモ|icoca|jr|電鉄|鉄道|メトロ|地下鉄|バス|タクシー|交通|新幹線|航空|(?<![a-z])ana(?![a-z])|(?<![a-z])jal(?![a-z])|(?<![a-z])etc(?![a-z])|高速|駐車|ガソリン|eneos|出光|hello ?cycling|バイクシェア|luup|コミュニティサイ|ジェイアール|テツド|京王|小田急|東急|京急|西武|東武|京成|相鉄|阪急|阪神|近鉄|南海|名鉄|西鉄|京阪|都営|東京メトロ|ゆりかもめ|モノレール|りんかい線|市営地下鉄|市営バス|都バス|ジェイアール|ピーチ|peach|ジェットスター|jetstar|スカイマーク|skymark|スターフライヤー|エアドゥ|airdo|ソラシド|フジドリーム|シェル|コスモ石油|キグナス|アポロステーション|サービスエリア|パーキング|タイムズ|三井のリパーク|リパーク|コインパーキング|ネクスコ|nexco|首都高|阪神高速|レンタカー|オリックスレンタ|トヨタレンタ|ニッポンレンタ|カーシェア|ジャパンタクシー|japantaxi|日本交通|第一交通|国際自動車|go ?タクシー|s\.?ride|ウィラー|willer|フェリー|ガソリンスタンド|スタンド/i],
   ['日用品', /ドラッグ|マツモトキヨシ|マツキヨ|ダイソー|ニトリ|ホームセンター|ツルハ|ウエルシア|ココカラ|スギ薬局|サンドラッグ|薬局|クリエイト|無印|ユニクロ|gu|セリア|キャンドゥ|ロフト|東急ハンズ|カインズ|コーナン|ドンキ|ドン・キホーテ|ダイレックス|スギ|クスリのアオキ|アオキ|ドラッグストア|ドラッグイレブン|ダイコク|コスモス薬品|セイムス|薬王堂|ハックドラッグ|ウェルパーク|ドラッグユタカ|ゲンキー|キリン堂|ココカラファイン|ワッツ|フラッグス|百円|100円|スリーコインズ|3coins|イケア|ikea|dcm|ダイキ|ジョイフル本田|島忠|ビバホーム|ナフコ|コメリ|ケーヨー|ハンズ|良品計画|ジーユー|しまむら|アベイル|ワークマン|西松屋|バースデイ|ライトオン|zozo|ザラ|zara|h&m|アダストリア|グローバルワーク|ハニーズ|アオキ|aoki|コナカ|はるやま|abc.?mart|ゼビオ|スポーツデポ|アルペン|スポーツオーソリティ|ヨドバシ|ビックカメラ|ヤマダ電機|ヤマダデンキ|ケーズデンキ|エディオン|ジョーシン|ノジマ|コジマ|ソフマップ|洗剤|文房具|文具|ホームセンター|クリーニング|コインランドリー/i],
   ['娯楽', /netflix|ネットフリックス|goodnotes|icloud|spotify|スポティファイ|映画|シネマ|ゲーム|カラオケ|steam|apple|アップル|google|グーグル|書店|本屋|ブックオフ|ライブ|youtube|ユーチューブ|amazon|アマゾン|プライム|dmm|u.?next|ディズニー|ボウリング|チケット|楽天|yahoo|ヤフー|アソビュー|tsutaya|ツタヤ|蔦屋|ゲオ|ラウンドワン|round ?1|ビッグエコー|まねきねこ|カラオケ館|シダックス|ジャンカラ|ジョイサウンド|コロナワールド|ワンダーグー|紀伊國屋|丸善|ジュンク堂|有隣堂|三省堂|くまざわ書店|tohoシネマ|イオンシネマ|ユナイテッド・?シネマ|ティ.?ジョイ|109シネマズ|ローソンチケット|チケットぴあ|ぴあ|イープラス|e\+|ユニバーサル|usj|サンリオ|ポケモン|任天堂|nintendo|プレイステーション|playstation|スクウェア|エニックス|カプコン|ゲームセンター|ゲーセン|タイトー|セガ|ナムコ|スポーツクラブ|フィットネス|エニタイム|anytime|カーブス|chocozap|ちょこざっぷ|ライザップ|ゴールドジム|ジョイフィット|ティップネス|コナミスポーツ|ルネサンス|温泉|銭湯|スーパー銭湯|大江戸温泉|ラウンジ|ダーツ|ビリヤード|漫画喫茶|マンガ喫茶|ネットカフェ|自遊空間|快活club|快活クラブ|コミックバスター|アニメイト|とらのあな|メロンブックス|ヴィレッジヴァンガード|ヴィレヴァン|スポティファイ|abema|アベマ|hulu|フールー|disney|ディズニー|amazon prime|dazn|ダゾーン|twitch|kindle|キンドル|audible|オーディブル|ユーネクスト|lineスタンプ|ライン.?スタンプ|app ?store|google play|グーグルプレイ/i],
   ['旅行', /美術館|博物館|ミュージアム|museum|ホテル|旅館|じゃらん|jtb|楽天トラベル|booking|エクスペディア|airbnb|観光|アゴダ|agoda|空港|エアポート|ナリタ|ハネダ|アパホテル|東横イン|ルートイン|スーパーホテル|ドーミーイン|ホテルjal|リッツ|ヒルトン|マリオット|ハイアット|ウェスティン|プリンスホテル|ニューオータニ|オークラ|帝国ホテル|星野リゾート|星のや|一休|ikyu|るるぶ|エイチ.?アイ.?エス|クラブツーリズム|近畿日本ツーリスト|阪急交通社|トラベル|ツアー|ナビタイム|ゲストハウス|ホステル|民宿|リゾート|ユニバーサルスタジオ|ディズニーランド|ディズニーシー|テーマパーク|水族館|動物園|遊園地|スキー場|ゴンドラ|ロープウェイ|観覧車|展望台|入場料|入園料|拝観料/i],
@@ -303,12 +303,12 @@ const AUTO = () => cloud() || LOCAL;
 /* ========= 状態 ========= */
 let today = new Date();      // アプリを開いたまま日付が変わったら、refreshToday() で新しくする
 const S = {
-  base: [], overlay:{edits:{},added:[],deleted:[]}, learned:{}, ai:{sig:'',m:{}}, settings:{p2pIn:true,cardPayExclude:false,csvNames:{},subIgnore:[],subGone:[],subDefs:[],subCyc:{},offAmt:{},transfer:true,budgets:{},theme:'#C3C3C0',cats:[],rules:[],fallbackCat:'食費',ufjIncomeKw:['給料','給与','賞与','ボーナス'],ufjP2pKw:[],ufjIncomeOnly:true,offsets:{},alloc:{},allowKw:[],ver:0},
+  base: [], overlay:{edits:{},added:[],deleted:[]}, learned:{}, ai:{sig:'',m:{}}, geo:{m:{}}, settings:{p2pIn:true,cardPayExclude:false,csvNames:{},subIgnore:[],subGone:[],subDefs:[],subCyc:{},offAmt:{},transfer:true,budgets:{},theme:'#C3C3C0',cats:[],rules:[],fallbackCat:'食費',ufjIncomeKw:['給料','給与','賞与','ボーナス'],ufjP2pKw:[],ufjIncomeOnly:true,offsets:{},alloc:{},allowKw:[],ver:0},
   meta:{loadedAt:null,fileName:null,linked:false}, cur:{y:today.getFullYear(),m:today.getMonth()+1},
   statY: today.getFullYear(), hist:{filter:'all',q:'',upto:null}, setOpen:{}, handle:null, lastMod:0, cloud:null, cursor:null, lastFull:0, sel:{on:false,ids:[]}, selDay:null,
 };
-function persist(){ try{ localStorage.setItem(LS, JSON.stringify({base:S.base,overlay:S.overlay,learned:S.learned,ai:S.ai,settings:S.settings,meta:S.meta,cloud:S.cloud,cursor:S.cursor,lastFull:S.lastFull})); }catch(e){ toast('端末に保存できませんでした'); } }
-function restore(){ try{ const d=JSON.parse(localStorage.getItem(LS)||'null'); if(d) Object.assign(S,{base:d.base||[],overlay:d.overlay||S.overlay,learned:d.learned||{},ai:d.ai&&d.ai.m?d.ai:S.ai,settings:{...S.settings,...(d.settings||{})},meta:d.meta||S.meta,cloud:d.cloud||null,cursor:d.cursor||null,lastFull:d.lastFull||0}); }catch(e){} }
+function persist(){ try{ localStorage.setItem(LS, JSON.stringify({base:S.base,overlay:S.overlay,learned:S.learned,ai:S.ai,geo:S.geo,settings:S.settings,meta:S.meta,cloud:S.cloud,cursor:S.cursor,lastFull:S.lastFull})); }catch(e){ toast('端末に保存できませんでした'); } }
+function restore(){ try{ const d=JSON.parse(localStorage.getItem(LS)||'null'); if(d) Object.assign(S,{base:d.base||[],overlay:d.overlay||S.overlay,learned:d.learned||{},ai:d.ai&&d.ai.m?d.ai:S.ai,geo:d.geo&&d.geo.m?d.geo:S.geo,settings:{...S.settings,...(d.settings||{})},meta:d.meta||S.meta,cloud:d.cloud||null,cursor:d.cursor||null,lastFull:d.lastFull||0}); }catch(e){} }
 
 /* ========= データ正規化 ========= */
 function parseDate(s){
@@ -400,6 +400,7 @@ function pickMerchant(raw){
 // 以前の選び方(時刻と1文字だけの行を除く、先頭の行)。いまの店名が、これと同じなら、取り直す
 const oldFirstLine = raw => String(raw||'').split(/\s*\/\s*/).map(x=>x.trim()).find(l=>l && !/^\d{1,2}:\d{2}$/.test(l) && l.length>=2 && /[0-9A-Za-z\u3040-\u30ff\u4e00-\u9fff]/.test(l)) || '';
 const aiOf = m => { const v = Object.prototype.hasOwnProperty.call(S.ai.m,mkey(m)) ? S.ai.m[mkey(m)] : null; return v && v!=='サブスク' && CATS[v] ? v : null; };     // AIが選んだカテゴリー(「?」= 分からない は、使わない)
+const geoOf = m => { const k = mkey(m), v = Object.prototype.hasOwnProperty.call(S.geo.m,k) ? S.geo.m[k] : null; return v && CATS[v] ? v : null; };
 const learnedOf = m => { const v = [mkey(m), nk(m), m].map(k=>Object.prototype.hasOwnProperty.call(S.learned,k) ? S.learned[k] : null).find(x=>x); return (v==='サブスク' || !knownCat(v)) ? null : v; };     // 「サブスク」は、店名だけでは決めない(金額が近いものだけ。subDefs)
 function norm(t){
   const e = S.overlay.edits[t.id] || {};
@@ -440,6 +441,7 @@ function norm(t){
   else if(autoCat(r)){ category=autoCat(r); csrc='auto'; }
   else if(type==='送った金額' && /^paypay_ocr/.test(String(r.source||''))){ category='その他'; csrc='auto'; }
   else if(v<0 && aiOf(r.merchant)){ category=aiOf(r.merchant); csrc='ai'; }       // ルールで決まらない店は、AIが選んだもの(aiFill)を使う
+  else if(v<0 && geoOf(r.merchant)){ category=geoOf(r.merchant); csrc='map'; }       // AIも分からない店は、地図の公開データ(geoFill)を使う
   else { category=fallbackCat(); csrc='none'; }       // 判定できないときは仮のカテゴリー(初期は食費)。「要確認」には入る
   const recvDone = /受け取り完了/.test(String(r.raw||'')) && v>0;       // 「受け取り完了」の画面は、内容が分かるので、要確認にしない
   const ocrDone = /^paypay_ocr/.test(String(r.source||'')) && v!==0 && ocrComplete(r.raw, r.merchant);
@@ -746,7 +748,7 @@ function txRow(t, opt){
   const o = (opt && typeof opt==='object') ? opt : {};        // map(txRow) から呼ばれても、番号を設定と取り違えない
   const color = t.value>0 ? INCOME_COLOR : CATS[t.category]||CATS['その他'];
   const inner = `<div class="cat" style="background:${color}">${esc(t.category[0])}</div>
-    <div class="m"><b>${esc(t.merchant)}</b><span class="sub"><span class="tag">${esc(srcLabel(t.source))}</span>${t.review?'<span class="tag warn">要確認</span>':''}${t.csrc==='ai'?'<span class="tag">AI</span>':''}${t.group!=='main'?`<span class="tag">${esc(t.type)}</span>`:''}${t.offsetOf?'<span class="tag">相殺</span>':''}${t.advance>0&&t.advance-offOf(t)>0?'<span class="tag warn">未相殺</span>':''}${t.time}</span></div>
+    <div class="m"><b>${esc(t.merchant)}</b><span class="sub"><span class="tag">${esc(srcLabel(t.source))}</span>${t.review?'<span class="tag warn">要確認</span>':''}${t.csrc==='ai'?'<span class="tag">AI</span>':t.csrc==='map'?'<span class="tag">地図</span>':''}${t.group!=='main'?`<span class="tag">${esc(t.type)}</span>`:''}${t.offsetOf?'<span class="tag">相殺</span>':''}${t.advance>0&&t.advance-offOf(t)>0?'<span class="tag warn">未相殺</span>':''}${t.time}</span></div>
     <div class="amt ${t.value>0?'inc':''}">${t.value>0?'+':''}${yen(t.value)}</div>`;
   if(o.select){ const on = S.sel.ids.includes(t.id);
     return `<button class="tx ${on?'picked':''}" data-act="sel-row" data-id="${esc(t.id)}" data-hs="1"><span class="chk ${on?'on':''}">${on?'✓':''}</span>${inner}</button>`; }
@@ -1495,6 +1497,7 @@ function viewSync(txs){
       return `<span class="tag" style="display:inline-flex;align-items:center;gap:6px;margin:0;padding:5px 10px;font-size:12px"><i style="width:10px;height:10px;border-radius:3px;background:${CATS[c]}"></i>${esc(c)}${custom?`<button data-act="cat-del" data-n="${esc(c)}" style="font-size:13px;line-height:1" aria-label="削除">✕</button>`:''}</span>`; }).join('')}</div>
     <div class="row" style="gap:8px;margin-bottom:14px"><button class="btn ghost sm" data-act="cat-add" style="flex:1">カテゴリーを追加</button><button class="btn ghost sm" data-act="rule-add" style="flex:1">ルールを追加</button></div>
     ${rules.length?`<div class="sub" style="margin-bottom:6px">追加したルール</div>${rules.map((r,i)=>`<div class="row" style="padding:7px 0;border-top:1px solid var(--border);font-size:13px"><span>「${esc(r.kw)}」→ <b style="color:${CATS[r.cat]||'inherit'}">${esc(r.cat)}</b></span><button class="sub" style="text-decoration:underline" data-act="rule-del" data-i="${i}">削除</button></div>`).join('')}`:''}
+    ${Object.values(S.geo.m).some(v=>v!=='?')?'<div class="sub" style="margin-top:12px">「地図」の印は、地図の公開データから選んだものです。出典: Overture Maps Foundation(Meta、Microsoft、Foursquare ほか)。<a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener" style="text-decoration:underline">利用条件</a></div>':''}
     <label class="row" style="margin-top:14px"><span>判定できないときの仮のカテゴリー<div class="sub">「要確認」には入ります</div></span><select data-act="fallback" style="padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg)">${CAT_NAMES.filter(c=>c!=='その他'||true).map(c=>`<option value="${esc(c)}" ${fallbackCat()===c?'selected':''}>${esc(c)}</option>`).join('')}</select></label></div>`;
   const chipsOf = (list,k) => (list||[]).map((w,i)=>`<span class="tag" style="display:inline-flex;align-items:center;gap:6px;margin:0;padding:5px 10px;font-size:12px">${esc(w)}<button data-act="kw-del" data-k="${k}" data-i="${i}" style="font-size:13px;line-height:1" aria-label="削除">✕</button></span>`).join('');
   const incomeCard = `<div class="card fold ${op('income')}"><button class="foldhd" data-act="set-toggle" data-k="income"><b>収入の判定(銀行の入金)</b><span class="chev">›</span></button>
@@ -1617,7 +1620,7 @@ function openSheet(id,day){
   const bg = document.createElement('div'); bg.className='sheet-bg';
   bg.innerHTML = `<div class="sheet"><div class="row" style="margin-bottom:14px"><h2 class="h1" style="font-size:20px">${t?'取引を編集':'取引を追加'}</h2><button class="icon-btn" data-x>✕</button></div>
     ${t?.review?`<div class="sub" style="margin-bottom:12px">${t.status==='needs_review'?'支払い完了画面を検出できなかった取引です。内容を確認してください。':'カテゴリーを選んで確定してください。'}</div>`:''}
-    ${t&&t.csrc==='ai'?'<div class="sub" style="margin-bottom:12px">カテゴリーは、AIが店名から選びました。違うときは、選び直して保存すると、次からそちらを使います。</div>':''}
+    ${t&&(t.csrc==='ai'||t.csrc==='map')?'<div class="sub" style="margin-bottom:12px">カテゴリーは、'+(t.csrc==='ai'?'AIが店名から':'地図の公開データから')+'選びました。違うときは、選び直して保存すると、次からそちらを使います。</div>':''}
     <div class="seg"><button data-dir="-1" class="${isIncome?'':'on'}">支出</button><button data-dir="1" class="${isIncome?'on':''}">収入</button></div>
     <label class="field"><span>金額(円)</span><input id="f-amt" inputmode="numeric" value="${t?Math.abs(t.value):''}" placeholder="0"></label>
     <label class="field"><span>店名・内容</span><input id="f-mer" value="${t?esc(t.merchant):''}"></label>
@@ -1997,7 +2000,7 @@ async function pullSettings(){
 async function loadLocal(manual){
   if(applying||!AUTO()) return false;
   try{
-    if(cloud()){ const ok = await loadCloud(manual); if(ok) await pullSettings(); uploadQueued(); if(ok) aiFill(); return ok; }
+    if(cloud()){ const ok = await loadCloud(manual); if(ok) await pullSettings(); uploadQueued(); if(ok) aiFill().then(geoFill); return ok; }
     const res = await fetch('/transactions.json',{cache:'no-store'});
     if(!res.ok){ if(manual) toast('読み込みに失敗しました('+res.status+')'); return; }
     const text = await res.text();
@@ -2035,6 +2038,43 @@ async function aiFill(){
     }
   }catch(e){ aiNext = Date.now()+5*60000; }
   aiBusy = false;
+  if(changed && !(route().p==='sync' && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) render();
+}
+/* AIも「分からない」と答えた店を、地図の公開データ(places/ のファイル。tools/places.py で作る)で調べる
+   ファイルには、店名そのものではなく、店名から作った印(ハッシュ)とカテゴリーだけが入っている。読むのは、該当する1つ(約8KB)だけで、店名は送らない
+   印の後ろの1文字がカテゴリー。大文字は3か所以上で種類がそろっている店、小文字は1〜2か所だけの店 */
+const GEO_CAT = {F:'食費',D:'日用品',E:'娯楽',T:'旅行',O:'その他',J:'交通'};
+let geoBusy = false, geoNext = 0;
+const geoKey = s => String(s||'').normalize('NFKC').toLowerCase().replace(/[\s・･'’`.,、。\-ー－&!?()\[\]「」\/]/g,'');
+const GEO_BUILDING = /プラザ|ミッドタウン|ルミネ|アトレ|エキュート|ecute|モアーズ|ジョイナス|ららぽーと|ラゾーナ|アウトレット|モール|百貨店|デパート|大丸|高島屋|髙島屋|三越|伊勢丹|松坂屋|阪急|阪神|そごう|西武|東武|パルコ|parco|マルイ|ステーション|駅ビル|一番街|赤レンガ|タワー|ヒルズ|ビル(?:$|\s)/i;      // 建物・商業施設の名前では、何の店か決められない
+function geoKeys(m){      // [印にする名前, 3か所以上の店だけ信じるか]。「店名 - 支店名」は、店名 → 全体 → 支店名 の順に見る
+  const parts = String(m||'').normalize('NFKC').split(/\s+-\s+/), out = [], add = (s,strong)=>{ const k = geoKey(s); if(!GEO_BUILDING.test(s) && k.length>=(/^[\x00-\x7f]*$/.test(k)?4:2) && !out.some(x=>x[0]===k)) out.push([k,strong]); };
+  add(parts[0],false); if(parts.length>1){ add(m,false); add(parts[1],false); }
+  parts.slice(0,2).forEach(p=>{ const w = p.trim().split(/\s+/); if(w.length>1) add(w[0],true); });
+  return out;
+}
+async function geoLook(m, files){
+  for(const [k,strong] of geoKeys(m)){
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(k))), n = (((h[0]<<8)|h[1])>>6).toString(16).padStart(3,'0');
+    if(files[n]===undefined){
+      const r = await fetch((/\/beta\//.test(location.pathname)?'../':'./')+'places/'+n+'.txt'); if(!r.ok) throw new Error('places '+r.status);
+      files[n] = await r.text(); if(files[n].length%5) throw new Error('places format');
+    }
+    const id = btoa(String.fromCharCode(h[2],h[3],h[4])).replace(/\+/g,'-').replace(/\//g,'_');
+    for(let i=0;i<files[n].length;i+=5) if(files[n].startsWith(id,i)){ const c = files[n][i+4], big = c===c.toUpperCase(); if(big || (!strong && k.length>=(/^[\x00-\x7f]*$/.test(k)?6:3))) return GEO_CAT[c.toUpperCase()] || '?'; break; }
+  }
+  return '?';
+}
+async function geoFill(){
+  if(geoBusy || Date.now()<geoNext) return;
+  geoBusy = true; let changed = false;
+  try{
+    const m = new Map(), files = {};
+    all().forEach(t=>{ const k = mkey(t.merchant); if(t.csrc==='none' && S.ai.m[k]==='?' && !Object.prototype.hasOwnProperty.call(S.geo.m,k)) m.set(k,t.merchant); });
+    for(const [k,name] of [...m].slice(0,200)){ const v = await geoLook(name,files); S.geo.m[k] = v; if(v!=='?') changed = true; }
+    if(m.size) persist();
+  }catch(e){ geoNext = Date.now()+6*3600000; }      // ファイルがない・電波がない: あとで、また調べる
+  geoBusy = false;
   if(changed && !(route().p==='sync' && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) render();
 }
 /* 定期的な同期: 読み込めたら、前に送れなかった編集・設定を、送り直す */
@@ -2295,7 +2335,7 @@ document.addEventListener('click',ev=>{
   else if(act==='disconnect'){ S.cloud=null; lastLocalText=null; S.cursor=null; persist(); render(); toast('接続を解除しました'); }
   else if(act==='save') saveOut();
   else if(act==='sample') sample();
-  else if(act==='clear'){ if(confirm('この端末に保存したデータを消去します(Box上のファイルは消えません)')){ try{localStorage.removeItem(LS);}catch(e){} S.base=[]; S.overlay={edits:{},added:[],deleted:[]}; S.learned={}; S.ai={sig:'',m:{}}; S.meta={loadedAt:null,fileName:null,linked:false}; render(); } }
+  else if(act==='clear'){ if(confirm('この端末に保存したデータを消去します(Box上のファイルは消えません)')){ try{localStorage.removeItem(LS);}catch(e){} S.base=[]; S.overlay={edits:{},added:[],deleted:[]}; S.learned={}; S.ai={sig:'',m:{}}; S.geo={m:{}}; S.meta={loadedAt:null,fileName:null,linked:false}; render(); } }
 });
 document.addEventListener('input',ev=>{
   if(ev.target.id==='hist-q'){            // 打つたびに、一覧だけを更新する(入力欄は作り直さない)
