@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#C3C3C0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -25,6 +25,7 @@
   --sans:'Manrope',-apple-system,'Hiragino Sans','Yu Gothic UI','Meiryo',sans-serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{touch-action:pan-x pan-y}      /* 2本指・ダブルタップで拡大しない(スクロールはできる) */
 html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px}
 body{min-height:100vh;display:flex;justify-content:center}
 #app{width:100%;max-width:480px;min-height:100vh;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(110px + env(safe-area-inset-bottom));position:relative}
@@ -2200,6 +2201,8 @@ const shiftMonth = n => { let {y,m}=S.cur; m+=n; if(m<1){m=12;y--} if(m>12){m=1;
 /* 横にスライドして確認済み(指でもマウスでも)。縦のスクロールはそのまま使える */
 let sw = null, swipedAt = 0;
 const SWIPE_MIN = 90;
+['gesturestart','gesturechange'].forEach(n=>document.addEventListener(n,e=>e.preventDefault(),{passive:false}));      // iPhoneは、上の設定だけでは2本指の拡大が止まらない
+document.addEventListener('touchmove',e=>{ if(e.touches && e.touches.length>1 && e.cancelable) e.preventDefault(); },{passive:false});
 document.addEventListener('touchstart',()=>{},{passive:true});      // iPhoneで「押している間」の見た目(:active)を有効にする
 /* 長押ししてから指をなぞると、通った行をまとめて選べる(Googleフォトと同じ操作)。
    選択中は、左の丸い印から、すぐなぞり始めてもよい */
