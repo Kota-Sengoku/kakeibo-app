@@ -93,14 +93,15 @@ ok(html.includes('@media (hover:hover)') && html.includes('.btn:hover:not(:activ
   ok(low.length === 0 && Object.values(ROMAN).every((t) => C('#17120E', t['--sunset']) >= 4.5 && C(t['--text'], t['--wash']) >= 4.5), 'ロマン: 文字の色は、背景に対して読みやすい(コントラスト4.5以上) ' + low.join());
   const sun = [.../M([^Z]+)Z/.exec(art)[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]); let a = 0; sun.forEach((p, i) => { const q = sun[(i + 1) % sun.length]; a += p[0] * q[1] - q[0] * p[1]; });
   const F = (1 + Math.sqrt(5)) / 2; ok(!/NaN/.test(art) && Math.abs(Math.abs(a) / 2 / (1000 * 1000 * F) - 1 / F ** 3) < .003, 'ロマン: 夕日の面積は、黄金長方形の 1/φ³');
-  // 収支カードの5枚の絵
-  const X = new Function('S', src + ';return {ARTS,romanArt,artNow}')({ settings: { theme: '#F8F5EE' }, cur: { y: 2027, m: 1 }, meta: {} });
+  // 収支カードの絵(12か月分と、黄金比)
+  const X = new Function('S', src + ';return {ARTS,ART_LINES,romanArt}')({ settings: { theme: '#F8F5EE' }, cur: { y: 2027, m: 1 }, meta: {} });
   const pics = X.ARTS.map((v) => X.romanArt(v));
-  ok(new Set(pics).size === 5 && pics.every((p) => !/NaN|undefined/.test(p) && p.includes('var(--wash)')), 'ロマン: 5枚の絵が、どれも描ける');
-  const at = (y, m, art) => new Function('S', src + ';return artNow()')({ settings: {}, cur: { y, m }, meta: { art } });
-  ok(new Set([0, 1, 2, 3, 4].map((k) => at(2027, 1, k))).size === 5 && at(2027, 1, 5) === at(2027, 1, 0), 'ロマン: 押すと、次の絵に進み、5枚で1周する');
-  const y = [...Array(24)].map((_, i) => at(2026 + Math.floor(i / 12), i % 12 + 1, 0));
-  ok(new Set(y).size === 5 && y.every((v) => X.ARTS.includes(v)), 'ロマン: 月ごとに絵が替わり、2年で5枚とも出る ' + y.join());
+  ok(X.ARTS.length === 13 && new Set(pics).size === 13 && pics.every((p) => !/NaN|undefined|Infinity/.test(p) && p.includes('var(--wash)') && !p.includes('<text')), 'ロマン: 13枚の絵が、どれも描けて、文字は入らない');
+  ok(Object.values(X.ART_LINES).every((a) => a.length === 3 && a.every((d) => /^M[-\d.MLAZaz ]+$/.test(d))), 'ロマン: 絵の線のデータが、壊れていない');
+  const at = (y, m, artTap) => new Function('S', src + ';return artNow()')({ settings: {}, cur: { y, m }, meta: {}, artTap });
+  const y = [...Array(12)].map((_, i) => at(2027, i + 1));
+  ok(new Set(y).size === 12 && !y.includes('golden') && y.every((v, i) => v === at(2028, i + 1)), 'ロマン: 1年の12か月に、ちがう絵が1枚ずつ付く');
+  ok(new Set([...Array(13)].map((_, n) => at(2027, 1, { k: '2027-1', n }))).size === 13 && at(2027, 2, { k: '2027-1', n: 5 }) === y[1], 'ロマン: 押すと次の絵になり、別の月に移ると、その月の絵に戻る');
   M.run("S.settings.theme='#F8F5EE';S.cur={y:2027,m:1};S.meta.art=0;location.hash='#/cal';render()"); const on = M.get('app.innerHTML');
   M.run("S.settings.theme='#D4D4D1';render()"); const off = M.get('app.innerHTML');
   ok(!off.includes('data-act="art"') && !off.includes('class="art"') && off.includes('<div class="card bigc"><div class="sub">今月の収支'), 'ロマン以外のデザインには、絵も説明も出ない');
