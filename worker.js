@@ -198,9 +198,23 @@ function ocrStatusLine(s) {
   const toks = t.split(/\s+/);
   return toks.every((k) => OCR_STATUS_TOK.test(k)) && toks.some((k) => /^(?:\d{1,2}G\+?|LTE|Wi-?Fi)$/i.test(k) || OCR_SIGNAL_TOK.test(k));
 }
+// 電波の棒は「!!!」「:!!!」「• |」などにも化ける。4G・5G などを除いた残りが、記号と短い文字だけなら、電波表示の行とみなす
+const OCR_NET = /(^|[^A-Za-z0-9])(?:[3-6]G\+?|LTE|Wi-?Fi)(?=[lI1|]?(?:$|[^A-Za-z0-9]))/i;
+function ocrNetLine(s) {
+  const t = String(s || "").normalize("NFKC");
+  if (!OCR_NET.test(t)) return false;
+  return t.replace(OCR_NET, "$1 ").split(/[^A-Za-z0-9\u3040-\u30fa\u30fc-\u30ff\u4e00-\u9fff]+/).every((k) => !k || /^(?:[aun]?[l1i]{1,4}|[o0口]|\d{1,3})$/i.test(k));
+}
+// 背面タップしたときに画面の上に出る、iPhoneの通知
+const ocrTapNotice = (s) => /^背.タッ[プフ]$|^(?:ダブル|トリプル)タッ[プフ]が.{0,8}ました$/.test(String(s || "").trim());
+// 店名・日時(1つだけ)・金額がそろって読めていれば、「支払い完了」の文字が読めていなくても、内容は分かる
+function ocrComplete(raw, merchant) {
+  const s = String(raw || "");
+  return !!merchant && !isNoise(merchant) && (s.match(/\d{4}年\d{1,2}月\d{1,2}日\s*\d{1,2}時\d{1,2}分/g) || []).length === 1 && /\d円/.test(s);
+}
 function isNoise(line) {
   const s = (line || "").trim();
-  return !s || /^\d{1,2}:\d{2}$/.test(s) || s.length < 2 || !/[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/.test(s) || ocrStatusLine(s);
+  return !s || /^\d{1,2}:\d{2}$/.test(s) || s.length < 2 || !/[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/.test(s) || ocrStatusLine(s) || ocrNetLine(s) || ocrTapNotice(s);
 }
 function pickMerchant(raw) {
   const lines = String(raw || "").split(/\s*\/\s*/).map((x) => x.trim());
@@ -517,17 +531,18 @@ async function ingestD1(env, body) {
   if (!merchant || isNoise(merchant)) merchant = pickMerchant(norm) || merchant;
   const dm = norm.match(/\d{4}年\d{1,2}月\d{1,2}日\s*\d{1,2}時\d{1,2}分/);
   const date = String(b.date || "") || (dm ? dm[0].replace(/\s+/g, "") : "");
-  const am = norm.match(/[0-9]{1,3}(?:,[0-9]{3})*円/);
+  const am = norm.match(/[0-9]{1,3}(?:,[0-9]{3})+円|[0-9]+円/);
   const amount = String(b.amount || "") || (am ? am[0] : "");
   const mag = amountToInt(amount);
   let value = typeof b.amount_value === "number" ? b.amount_value : (mag === null ? null : -mag);
   let type = String(b.transaction_type || "支払い");
   if (value !== null) {
-    if (/さんから受け取る\s*$/.test(merchant) || (/受け取り完了/.test(norm) && value < 0)) { value = Math.abs(value); type = "受け取った金額"; }
+    if (/さんから受け取る\s*$/.test(merchant) || (/受け取り完了/.test(norm) && value < 0 && !/さんに送る\s*$/.test(merchant))) { value = Math.abs(value); type = "受け取った金額"; }
     else if (/さんに送る\s*$/.test(merchant)) { value = -Math.abs(value); type = "送った金額"; }
   }
-  const done = /支払い完了|受け取り完了|送金完了|送りました/.test(norm);
-  const capturedAt = String(b.captured_at || new Date().toISOString().slice(0, 19).replace("T", " "));
+  const done = /支払い完了|受け取り完了|送金完了|送りました/.test(norm) || (value !== null && /^paypay_ocr/.test(src) && ocrComplete(norm, merchant));
+  // 時刻が送られてこないときは、日本時間のいま(世界標準時のままだと、朝9時までの取引が、前の日になる)
+  const capturedAt = String(b.captured_at || new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 19).replace("T", " "));
   const rec = {
     id: String(b.id || "ocr_" + (await sha16(norm + "|" + capturedAt))),
     date, captured_at: capturedAt, amount, amount_value: value, merchant,
