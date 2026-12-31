@@ -33,7 +33,7 @@ const swipe = async (id, dx, dy = 3) => {
   docH.pointerdown({ target: { closest: s => s === '.swipeable' ? fg : (s === 'button,a' ? {} : null) }, clientX: 200, clientY: 100, pointerType: 'touch' });
   docH.pointermove({ clientX: 200 + dx, clientY: 100 + dy });
   const mid = fg.style.transform;
-  docH.pointerup({}); await sleep(320);
+  docH.pointerup({}); await sleep(260);
   return { fg, mid };
 };
 const click = (act, data = {}) => docH.click({ target: { closest: s => s === '[data-act]' ? { dataset: { act, ...data } } : null } });
