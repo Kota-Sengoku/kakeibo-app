@@ -212,9 +212,13 @@ function ocrComplete(raw, merchant) {
   const s = String(raw || "");
   return !!merchant && !isNoise(merchant) && (s.match(/\d{4}年\d{1,2}月\d{1,2}日\s*\d{1,2}時\d{1,2}分/g) || []).length === 1 && /\d円/.test(s);
 }
+// 記号を除くと1文字しか残らない行(「H，，」など)。電波の棒やロゴの読み間違い
+const ocrOneChar = (s) => String(s || "").normalize("NFKC").replace(/[^A-Za-z0-9\u3040-\u30fa\u30fc-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/g, "").length < 2;
+// 日本語としてありえない並びの行(「ック王」「ほッハノ」「にノノー|レノン」「ノョイレル」など)は、店名が化けたもの。下の支店名のほうを使う
+const OCR_BROKEN = /^[ぁぃぅぇぉっゃゅょァィゥェォッャュョー]|[ぁ-ん][ァィゥェォッャュョ]|^[ぁ-ぇえぉか-ぐけげこさ-ん][ァ-ヴ]|[^キシチニヒミリギジヂビピテデフヴャュョ][ャュョ]|[ァ-ヴー][|Il][ァ-ヴ]/;
 function isNoise(line) {
   const s = (line || "").trim();
-  return !s || /^\d{1,2}:\d{2}$/.test(s) || s.length < 2 || !/[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/.test(s) || ocrStatusLine(s) || ocrNetLine(s) || ocrTapNotice(s);
+  return !s || /^\d{1,2}:\d{2}$/.test(s) || s.length < 2 || !/[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/.test(s) || ocrStatusLine(s) || ocrNetLine(s) || ocrTapNotice(s) || ocrOneChar(s) || OCR_BROKEN.test(s);
 }
 function pickMerchant(raw) {
   const lines = String(raw || "").split(/\s*\/\s*/).map((x) => x.trim());
@@ -531,8 +535,9 @@ async function ingestD1(env, body) {
   if (!merchant || isNoise(merchant)) merchant = pickMerchant(norm) || merchant;
   const dm = norm.match(/\d{4}年\d{1,2}月\d{1,2}日\s*\d{1,2}時\d{1,2}分/);
   const date = String(b.date || "") || (dm ? dm[0].replace(/\s+/g, "") : "");
-  const am = norm.match(/[0-9]{1,3}(?:,[0-9]{3})+円|[0-9]+円/);
-  const amount = String(b.amount || "") || (am ? am[0] : "");
+  // カンマは「，」「.」「、」などに化けることがある(「1.120円」を120円と読まないように)
+  const am = norm.match(/[0-9]{1,3}(?: ?[,，.．､、] ?[0-9]{3})+円|[0-9]+円/);
+  const amount = String(b.amount || "") || (am ? am[0].replace(/ ?[,，.．､、] ?/g, ",") : "");
   const mag = amountToInt(amount);
   let value = typeof b.amount_value === "number" ? b.amount_value : (mag === null ? null : -mag);
   let type = String(b.transaction_type || "支払い");

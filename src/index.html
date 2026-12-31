@@ -100,6 +100,7 @@ svg{display:block}
 .field{display:block;margin-bottom:14px}
 .field>span{display:block;font-size:12px;color:var(--text2);font-weight:600;margin-bottom:5px}
 .field input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--bg)}
+.field input[type=date]{-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;min-width:0;max-width:100%}   /* iPhoneでは、日付の欄が画面の右にはみ出すため */
 .seg{display:flex;background:var(--nav);border-radius:12px;padding:3px;margin-bottom:14px}
 .seg button{flex:1;padding:9px;border-radius:10px;font-weight:700;font-size:13px;color:var(--text2)}
 .seg button.on{background:var(--surface);color:var(--text)}
@@ -329,11 +330,20 @@ function buildCanon(list){
   mails.forEach(k=>{ if(csv.has(k)) return; csv.forEach(y=>{ if(y.length>=6 && k!==y && k.startsWith(y) && (!c[k] || y.length>c[k].length)) c[k] = y; }); });
   CANON = c;
 }
+/* スクリーンショットの取り込みは、日時より上(店名・支店名)だけを、分類に使う。
+   下のほうには「PayPayクレジットを登録する」などのメニューがあり、店と関係のない言葉で分類されてしまうため */
+function catRaw(t){
+  const raw = String(t.raw||'');
+  if(!/^paypay_ocr/.test(String(t.source||''))) return raw;
+  const i = raw.search(/\d{4}年\d{1,2}月\d{1,2}日|支払い完了|受け取り完了|詳細を表示/);
+  return i>=0 ? raw.slice(0,i) : raw;
+}
 function autoCat(t){
   const text = kn((t.merchant||'')+' '+(t.raw||''));
   const low = text.toLowerCase();
   for(const r of (S.settings.rules||[])){ const kw = kn(r.kw).toLowerCase().trim(); if(kw && CATS[r.cat] && low.includes(kw)) return r.cat; }   // 自分で追加したルールを先に見る
-  for(const [c,re] of RULES_N) if(re.test(text)) return c;
+  const shop = kn((t.merchant||'')+' '+catRaw(t));
+  for(const [c,re] of RULES_N) if(re.test(shop)) return c;
   return null;
 }
 /* 三菱UFJの入金の内容に、登録した言葉が含まれているか(小さい文字・全角半角・大文字小文字は区別しない) */
@@ -368,9 +378,13 @@ function ocrComplete(raw, merchant) {
   const s = String(raw || "");
   return !!merchant && !ocrNoise(merchant) && (s.match(/\d{4}年\d{1,2}月\d{1,2}日\s*\d{1,2}時\d{1,2}分/g) || []).length === 1 && /\d円/.test(s);
 }
+// 記号を除くと1文字しか残らない行(「H，，」など)。電波の棒やロゴの読み間違い
+const ocrOneChar = (s) => String(s || "").normalize("NFKC").replace(/[^A-Za-z0-9\u3040-\u30fa\u30fc-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/g, "").length < 2;
+// 日本語としてありえない並びの行(「ック王」「ほッハノ」「にノノー|レノン」「ノョイレル」など)は、店名が化けたもの。下の支店名のほうを使う
+const OCR_BROKEN = /^[ぁぃぅぇぉっゃゅょァィゥェォッャュョー]|[ぁ-ん][ァィゥェォッャュョ]|^[ぁ-ぇえぉか-ぐけげこさ-ん][ァ-ヴ]|[^キシチニヒミリギジヂビピテデフヴャュョ][ャュョ]|[ァ-ヴー][|Il][ァ-ヴ]/;
 function ocrNoise(s){
   s = String(s||'').trim();
-  return !s || /^\d{1,2}:\d{2}$/.test(s) || s.length<2 || !/[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/.test(s) || ocrStatusLine(s) || ocrNetLine(s) || ocrTapNotice(s);
+  return !s || /^\d{1,2}:\d{2}$/.test(s) || s.length<2 || !/[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/.test(s) || ocrStatusLine(s) || ocrNetLine(s) || ocrTapNotice(s) || ocrOneChar(s) || OCR_BROKEN.test(s);
 }
 function pickMerchant(raw){
   const lines = String(raw||'').split(/\s*\/\s*/).map(x=>x.trim());
@@ -423,6 +437,7 @@ function norm(t){
   else if(v>0){ category = type==='受け取った金額' ? '個人間送金' : /yahoo.?トラベル|ヤフー.?トラベル/i.test(mnorm) ? 'その他収入' : '収入'; csrc='auto'; }      // 人から受け取ったお金は、収入の中の「個人間送金」
   else if(learnedOf(r.merchant)){ category=learnedOf(r.merchant); csrc='learned'; }
   else if(autoCat(r)){ category=autoCat(r); csrc='auto'; }
+  else if(type==='送った金額' && /^paypay_ocr/.test(String(r.source||''))){ category='その他'; csrc='auto'; }
   else { category=fallbackCat(); csrc='none'; }       // 判定できないときは仮のカテゴリー(初期は食費)。「要確認」には入る
   const recvDone = /受け取り完了/.test(String(r.raw||'')) && v>0;       // 「受け取り完了」の画面は、内容が分かるので、要確認にしない
   const ocrDone = /^paypay_ocr/.test(String(r.source||'')) && v!==0 && ocrComplete(r.raw, r.merchant);
