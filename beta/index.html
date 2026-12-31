@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="家計簿">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png?v=2">
+<link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>家計簿</title>
@@ -373,7 +373,14 @@ const ICON = {
   repeat:'<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>',
   left:'<path d="M15 5l-7 7 7 7"/>',right:'<path d="M9 5l7 7-7 7"/>',
 };
-const svg = (k,cls='ico') => `<svg class="${cls}" viewBox="0 0 24 24">${ICON[k]}</svg>`;
+/* デザイン「ロマン」のときの絵: 日の出(カレンダー)・航海日誌(履歴)・山頂の旗(レポート)・羅針盤(設定) */
+const ROMAN_ICON = {
+  cal:'<path d="M6.5 14.5a5.5 5.5 0 0 1 11 0M2 18.5c2.4-2 4.4-2 6.7 0s4.300 2 6.600 0 4.400-2 6.700 0M12 3v2.800M4.300 6.800l1.900 1.900M19.700 6.800l-1.900 1.900"/>',
+  list:'<path d="M12 6.500C10 5 7 4.500 3 5v13.500c4-.5 7 0 9 1.500 2-1.500 5-2 9-1.500V5c-4-.5-7 0-9 1.500zM12 6.500V20"/>',
+  chart:'<path d="M2 20l6.500-10.500 4 6L15 12l7 8zM8.500 9.500V3l4.200 1.700-4.200 1.700"/>',
+  gear:'<circle cx="12" cy="12" r="9"/><path d="M16 8l-2.500 5.500L8 16l2.500-5.500z"/>',
+};
+const svg = (k,cls='ico') => `<svg class="${cls}" viewBox="0 0 24 24">${(romanOf()&&ROMAN_ICON[k])||ICON[k]}</svg>`;
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 /* kakeibo_server.py 経由(localhost)で開いたときは、transactions.json の読み込みと書き戻しが自動になる */
 const LOCAL = ['localhost','127.0.0.1'].includes(location.hostname);
@@ -1335,8 +1342,8 @@ async function importCsvFiles(files){
 const THEMES = [['ライトグレー','#D4D4D1'],['グレー','#C3C3C0'],['ベージュ','#D9D4C9'],['青みグレー','#BFC5CC'],['ダークグレー','#3A3A38'],['ブラック','#1C1C1C'],['ロマン','#F8F5EE'],['ロマン 夜','#1D1714']];
 /* デザイン「ロマン」: 背景色として選ぶと、色だけでなく、形・文字・余白も変わる(CSS の [data-look=roman])。生成りの地・沈む夕日・黒い一筆 */
 const ROMAN = {
-  '#f8f5ee':{'--bg':'#F8F5EE','--surface':'#FFFFFF','--nav':'#EDE7DB','--text':'#17120E','--text2':'#5C5248','--faint':'#9A8F82','--border':'rgba(23,18,14,.13)','--accent':'#B04A28','--on-accent':'#FFFFFF','--sunset':'#DB7656','--income':'#2F6350','--expense':'#A33B1E','--sun':'#B04A28','--sat':'#3F5F7D'},
-  '#1d1714':{'--bg':'#1D1714','--surface':'#2A221D','--nav':'#372D26','--text':'#F8F1E6','--text2':'#C6B9AA','--faint':'#85786B','--border':'rgba(248,241,230,.15)','--accent':'#EE9474','--on-accent':'#17120E','--sunset':'#DB7656','--income':'#93C9AF','--expense':'#F2A085','--sun':'#EE9474','--sat':'#9DBCD8'}};
+  '#f8f5ee':{'--bg':'#F8F5EE','--surface':'#FFFFFF','--nav':'#EDE7DB','--text':'#17120E','--text2':'#5C5248','--faint':'#9A8F82','--border':'rgba(23,18,14,.13)','--accent':'#B04A28','--on-accent':'#FFFFFF','--sunset':'#EBB7A3','--wash':'#F9E6DD','--line':'#DDD5C9','--income':'#2F6350','--expense':'#A33B1E','--sun':'#B04A28','--sat':'#3F5F7D'},
+  '#1d1714':{'--bg':'#1D1714','--surface':'#2A221D','--nav':'#372D26','--text':'#F8F1E6','--text2':'#C6B9AA','--faint':'#85786B','--border':'rgba(248,241,230,.15)','--accent':'#EE9474','--on-accent':'#17120E','--sunset':'#C98268','--wash':'#46302A','--line':'#5C4C42','--income':'#93C9AF','--expense':'#F2A085','--sun':'#EE9474','--sat':'#9DBCD8'}};
 const romanOf = () => ROMAN[String(S.settings.theme||'').toLowerCase()] || null;
 /* 今月の収支に描く絵。1618×1000 の黄金長方形を、正方形で割り続けた右側に、対数らせん r = r0·φ^(-2t/π) を一筆で描く
    夕日の面積は、カードの面積の 1/φ³(23.6%) */
@@ -1349,7 +1356,7 @@ function romanArt(){
   for(let i=-2;i<=150;i++){ const t = i/150*Math.PI*2.35, r = r0*F**(-2*t/Math.PI), a = a0+t, w = 17*(r/r0)**.382*(1+.09*Math.sin(t*3.1)), x = cx+r*Math.cos(a), y = cy+r*Math.sin(a);
     L.push(f(x+w*Math.cos(a))+' '+f(y+w*Math.sin(a))); Q.unshift(f(x-w*Math.cos(a))+' '+f(y-w*Math.sin(a))); if(i===150) L.push(f(x+w*Math.cos(a+1.2))+' '+f(y+w*Math.sin(a+1.2))); }
   let x0 = H, y0 = 0, w = W-H, h = H, g = 'M'+H+' 0V'+H; const cut = [()=>{ g+='M'+f(x0)+' '+f(y0+w)+'H'+f(x0+w); y0+=w; h-=w; },()=>{ g+='M'+f(x0+w-h)+' '+f(y0)+'V'+f(y0+h); w-=h; },()=>{ g+='M'+f(x0)+' '+f(y0+h-w)+'H'+f(x0+w); h-=w; },()=>{ g+='M'+f(x0+h)+' '+f(y0)+'V'+f(y0+h); x0+=h; w-=h; }]; cut.forEach(c=>c());
-  return '<svg class="art" viewBox="0 0 '+f(W)+' '+H+'" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path d="'+sun+'Z" fill="var(--sunset)"/><g transform="translate('+f((W+H)/2*.1)+' 50) scale(.9)"><path d="'+g+'" fill="none" stroke="var(--text)" stroke-width="3" opacity=".2"/><path d="M'+L.join('L')+'L'+Q.join('L')+'Z" fill="var(--text)" stroke="var(--text)" stroke-width="22" stroke-linejoin="round"/></g></svg>';
+  return '<svg class="art" viewBox="0 0 '+f(W)+' '+H+'" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path d="'+sun+'Z" fill="var(--wash)"/><g transform="translate('+f((W+H)/2*.1)+' 50) scale(.9)"><path d="'+g+'" fill="none" stroke="var(--text)" stroke-width="3" opacity=".08"/><path d="M'+L.join('L')+'L'+Q.join('L')+'Z" fill="var(--line)" stroke="var(--line)" stroke-width="22" stroke-linejoin="round"/></g></svg>';
 }
 const hex2rgb = h => { h=h.replace('#',''); return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16)); };
 const rgb2hex = (r,g,b) => '#'+[r,g,b].map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
@@ -1524,6 +1531,8 @@ const SHORTCUT_URL = 'https://www.icloud.com/shortcuts/3aa6b59585224ba4aaa7db0de
 const TEMPLATE_REPO = 'https://github.com/Kota-Sengoku/kakeibo-worker';     // 配布用のWorkerのリポジトリのURL(例 https://github.com/名前/kakeibo-worker)。空のときは、デプロイのボタンを出さない
 const SETUP = {key:'', url:'', msg:''};
 const needSetup = () => !cloud() && !LOCAL && !S.base.length && !S.overlay.added.length && !S.meta.setupSkip;
+/* コピーした接続リンクを貼り付けて、つなぐ(ホーム画面に追加し直したアプリでは、リンクを直接開けないため) */
+const pasteLinkBox = () => `<label class="field" style="margin:12px 0 10px"><span>コピーした接続リンク</span><input id="c-link" type="password" autocomplete="off" placeholder="ここに貼り付け"></label><button class="btn ghost" data-act="paste-link">このリンクでつなぐ</button>`;
 function viewSetup(){
   const CF = p => `https://dash.cloudflare.com/?to=/:account/${p}`;
   const lnk = (h,t) => `<a href="${h}" target="_blank" rel="noopener" style="color:var(--accent,#2a6ad5)">${t}</a>`;
@@ -1532,7 +1541,7 @@ function viewSetup(){
   return `<div style="max-width:560px;width:100%;box-sizing:border-box;margin:0 auto;padding:0 16px 40px">
   ${cloud()?`<div class="card" style="margin-top:16px;border-color:#c0392b"><b>確認用の画面です</b><div class="sub" style="margin-top:6px">この端末は、すでに接続されています。下の「つなぐ」を押すと、接続先が変わります。見るだけなら、押さずに <a href="#/sync">設定にもどる</a> を押してください。</div></div>`:''}
   <h1 class="h1" style="margin:16px 0 6px">家計簿へようこそ</h1>
-  <div class="card" style="margin-bottom:12px"><b>すでに、ほかの端末で使っている人は</b><div class="sub" style="margin-top:6px">ほかの端末(PCなど)で、設定 →「クラウド接続」→「他の端末をつなぐリンクをコピー」を押して、そのリンクを、この端末で開いてください(メモやメッセージで自分に送ると、開けます)。このページの手順は、飛ばしてかまいません。</div></div>
+  <div class="card" style="margin-bottom:12px"><b>すでに、ほかの端末で使っている人は</b><div class="sub" style="margin-top:6px">ほかの端末(PCなど)で、設定 →「クラウド接続」→「他の端末をつなぐリンクをコピー」を押して、そのリンクを、この端末で開いてください(メモやメッセージで自分に送ると、開けます)。このページの手順は、飛ばしてかまいません。</div>${pasteLinkBox()}</div>
   <div class="sub" style="margin-bottom:14px">あなた専用のデータの置き場所(Cloudflareの無料のデータベース)を作って、つなぎます。15分ほどです。データは、あなたのCloudflareにだけ入ります。</div>
   <div class="card"><b>① 合言葉を作る</b><div class="sub" style="margin:6px 0 10px">アプリとデータの置き場所をつなぐ、あなただけの暗証番号です。</div>
     <label class="field"><span>合言葉</span><input id="s-key" value="${esc(SETUP.key)}" placeholder="「合言葉を作る」を押してください"></label>
@@ -1624,7 +1633,7 @@ function viewSync(txs){
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">${chipsOf(S.settings.cardPayKw||DEFAULT_CARDPAY,'cardpay')}</div>
     <button class="btn ghost sm" data-act="kw-add" data-k="cardpay">言葉を追加</button></div>`;
   const themeCard = `<div class="card fold ${op('theme')}"><button class="foldhd" data-act="set-toggle" data-k="theme"><b>背景の色</b><span class="chev">›</span></button><div class="sub" style="margin:6px 0 12px">背景の色を選ぶと、文字やカードの色が、見やすいように自動で変わります。</div>
-    <div style="display:flex;flex-wrap:wrap;gap:10px">${THEMES.map(([n,c])=>`<button data-act="theme" data-c="${c}" style="width:64px;text-align:center;font-size:11px;font-weight:600"><span style="display:block;height:38px;border-radius:12px;background:${ROMAN[c.toLowerCase()]?`radial-gradient(circle at 61.8% 50%,#DB7656 9px,${c} 10px)`:c};border:2px solid ${curTheme===c.toLowerCase()?'var(--accent)':'var(--border)'};margin-bottom:4px"></span>${n}</button>`).join('')}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px">${THEMES.map(([n,c])=>`<button data-act="theme" data-c="${c}" style="width:64px;text-align:center;font-size:11px;font-weight:600"><span style="display:block;height:38px;border-radius:12px;background:${ROMAN[c.toLowerCase()]?`radial-gradient(circle at 61.8% 50%,#EBB7A3 9px,${c} 10px)`:c};border:2px solid ${curTheme===c.toLowerCase()?'var(--accent)':'var(--border)'};margin-bottom:4px"></span>${n}</button>`).join('')}</div>
     <label class="row" style="margin-top:14px"><span>好きな色を選ぶ</span><input id="theme-color" type="color" value="${curTheme}" style="width:56px;height:36px;border:0;background:none;padding:0"></label></div>`;
   const bySrc = {}; txs.forEach(t=>{ const l=srcLabel(t.source); bySrc[l]=(bySrc[l]||0)+1; });
   const maxSrc = Math.max(1,...Object.values(bySrc));
@@ -1673,7 +1682,7 @@ function viewSync(txs){
     <label class="field"><span>中継役のURL</span><input id="c-url" value="${esc(S.cloud?.url||'')}" placeholder="https://kakeibo-xxxx.workers.dev"></label>
     <label class="field"><span>合言葉</span><input id="c-key" type="password" value="${esc(S.cloud?.key||'')}" placeholder="APP_KEY"></label>
     <button class="btn" data-act="connect">${cloud()?'接続し直す':'接続する'}</button>
-    ${cloud()?`<button class="btn ghost" style="margin-top:10px" data-act="copy-connect-link">他の端末をつなぐリンクをコピー</button>
+    ${cloud()?'':pasteLinkBox()}${cloud()?`<button class="btn ghost" style="margin-top:10px" data-act="copy-connect-link">他の端末をつなぐリンクをコピー</button>
     <div class="sub" style="margin-top:6px">iPhoneなど、ほかの端末でこのリンクを開くと、アドレスと合言葉が自動で入ります。リンクには合言葉が入っているので、自分以外の人には、送らないでください。</div>
     <button class="btn ghost" style="margin-top:10px" data-act="disconnect">接続を解除</button>
     <div style="margin-top:16px;border-top:1px solid var(--line,#ddd);padding-top:12px"><b>保存先(データの置き場所)</b>
@@ -2429,6 +2438,7 @@ document.addEventListener('click',ev=>{
   else if(act==='setup-copykey'){ setupRead(); if(!SETUP.key) toast('先に合言葉を作ってください'); else { try{ navigator.clipboard.writeText(SETUP.key).then(()=>toast('コピーしました')); }catch(e){ toast('コピーできませんでした。手で選んでコピーしてください'); } } }
   else if(act==='setup-copycode'){ fetch('worker.js',{cache:'no-store'}).then(r=>{ if(!r.ok) throw 0; return r.text(); }).then(t=>navigator.clipboard.writeText(t)).then(()=>toast('コピーしました。Cloudflareの画面に貼り付けてください'),()=>toast('コピーできませんでした。もう一度押してください')); }
   else if(act==='setup-connect') setupConnect();
+  else if(act==='paste-link'){ const m = /#\/connect\/([\w-]+)/.exec(document.getElementById('c-link')?.value||''); if(m) location.hash = '#/connect/'+m[1]; else toast('接続リンクではないようです。コピーし直して、貼り付けてください'); }
   else if(act==='setup-skip'){ S.meta.setupSkip = true; persist(); render(); }
   else if(act==='tap-copy-url'||act==='tap-copy-key'){ (async()=>{ let v = ''; if(act==='tap-copy-url') v = (S.cloud&&S.cloud.url||'').replace(/\/+$/,''); else if(S.cloud){ if(!cloudInfo||cloudInfo.error) await loadCloudInfo(); try{ v = await ingestSecret(); }catch(e){ return toast('通信できないため、鍵を作れませんでした。もう一度押してください'); } } if(!v) return toast('クラウドに接続していません'); try{ await navigator.clipboard.writeText(v); toast('コピーしました'); }catch(e){ toast('コピーできませんでした'); } })(); }
   else if(act==='copy-connect-link'){ const j = JSON.stringify({url:S.cloud.url.replace(/\/+$/,''),key:S.cloud.key}); const b = btoa(unescape(encodeURIComponent(j))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); const link = location.origin+location.pathname+'#/connect/'+b; try{ navigator.clipboard.writeText(link).then(()=>toast('コピーしました。ほかの端末で開いてください')); }catch(e){ toast('コピーできませんでした'); } }

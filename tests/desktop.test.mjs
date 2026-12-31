@@ -90,6 +90,6 @@ ok(html.includes('@media (hover:hover)') && html.includes('.btn:hover:not(:activ
   const L = (h) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
   const C = (a, b) => (Math.max(L(a), L(b)) + .05) / (Math.min(L(a), L(b)) + .05);
   const low = Object.values(ROMAN).flatMap((t) => ['--text', '--text2', '--income', '--expense', '--accent', '--sun', '--sat'].flatMap((k) => ['--bg', '--surface'].filter((b) => C(t[k], t[b]) < 4.5).map((b) => k + b)));
-  ok(low.length === 0 && C('#17120E', '#DB7656') >= 4.5, 'ロマン: 文字の色は、背景に対して読みやすい(コントラスト4.5以上) ' + low.join());
+  ok(low.length === 0 && Object.values(ROMAN).every((t) => C('#17120E', t['--sunset']) >= 4.5 && C(t['--text'], t['--wash']) >= 4.5), 'ロマン: 文字の色は、背景に対して読みやすい(コントラスト4.5以上) ' + low.join());
   const sun = [.../M([^Z]+)Z/.exec(art)[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]); let a = 0; sun.forEach((p, i) => { const q = sun[(i + 1) % sun.length]; a += p[0] * q[1] - q[0] * p[1]; });
   const F = (1 + Math.sqrt(5)) / 2; ok(!/NaN/.test(art) && Math.abs(Math.abs(a) / 2 / (1000 * 1000 * F) - 1 / F ** 3) < .003, 'ロマン: 夕日の面積は、黄金長方形の 1/φ³'); }
