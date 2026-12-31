@@ -12,6 +12,7 @@
  *   DB            (D1 binding)  D1 データベース(変数名は DB)
  *   NOTION_TOKEN  (Secret)  Notion のトークン(Notion を使うとき、または D1 へ引っ越すとき)
  *   DATABASE_ID   (Text)    f2354415a18f425990a2628d13d3e025(同上)
+ *   AI            (Workers AI binding)  店名からカテゴリーを選ぶAI(変数名は AI)。なくても、ほかの機能はそのまま動く
  *
  * API:
  *   GET  /api/transactions   → {records, next, server_time}
@@ -21,6 +22,7 @@
  *   GET/POST /api/settings   → 端末間で共有する設定(カテゴリーの学習結果・予算・サブスク除外など)
  *   POST /api/import         → [取引, ...] を追加(CSV取り込み用。同じ tx_id は無視)
  *   POST /api/ingest         → iPhoneの背面タップ・PCのホットキーの、読み取り結果 {raw, ...} を1件追加(D1のとき)
+ *   POST /api/classify       → 店名からカテゴリーを選ぶ {names, cats} → {cats}(分からないものは "?"、答えが取れなかったものは null)
  *   GET  /api/info           → {backend, d1, notion, rows}  いまの状態の確認
  *   POST /api/migrate        → Notion の全データを D1 にコピー(何度やっても同じ結果。?cursor= で続きから)
  * 認証: リクエストヘッダ  X-App-Key: <APP_KEY>
@@ -669,11 +671,64 @@ async function migrateFromNotion(env, cursor) {
 }
 
 async function infoD1(env) {
-  const out = { weakKey: String(env.APP_KEY || "").length < 16, version: VERSION, backend: useD1(env) ? "d1" : "notion", d1: !!env.DB, notion: !!(env.NOTION_TOKEN && env.DATABASE_ID), rows: null };
+  const out = { weakKey: String(env.APP_KEY || "").length < 16, version: VERSION, backend: useD1(env) ? "d1" : "notion", d1: !!env.DB, ai: !!env.AI, notion: !!(env.NOTION_TOKEN && env.DATABASE_ID), rows: null };
   if (env.DB) {
     try { await ensureSchema(env); const r = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(deleted) AS d FROM tx").first(); out.rows = (r && r.n) || 0; out.deleted = (r && r.d) || 0; } catch (e) { out.error = String(e.message || e); }
   }
   return out;
+}
+
+/* ---------- AIで、店名からカテゴリーを選ぶ ---------- */
+// アプリのルールで決まらなかった店だけが、送られてくる。AIに渡すのは、店名とカテゴリーの一覧だけ(金額・日付は、受け取らない)
+const AI_MODEL = "@cf/qwen/qwen3.8-27b";
+const AI_MAX = 10, AI_TIMEOUT = 15000;
+const aiPrompt = (cats) => `あなたは日本の家計簿の分類係です。店名から支出のカテゴリーを1つ選びます。
+カテゴリー: ${cats.join("、")}
+店が何の店か分からない、駅ビルや商業施設の名前だけで何を買ったか決められない、文字化けしている、のどれかなら「わからない」を選びます。推測で決めてはいけません。
+答えはJSONだけ: {"category":"..."}`;
+const aiClean = (s, n) => String(s == null ? "" : s).replace(/[\u0000-\u001f"\\{}]+/g, " ").trim().slice(0, n);
+// AIの返事から、カテゴリーを取り出す。一覧にない答えは、使わない("?" にする)
+function aiAnswer(res, cats) {
+  const c = res && res.choices && res.choices[0];
+  let s = (c && c.message && c.message.content) || (res && res.response) || "";
+  if (typeof s === "object") s = JSON.stringify(s);
+  s = String(s).replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  if (!s) return null;
+  const m = /"category"\s*:\s*"([^"]+)"/.exec(s);
+  const v = (m ? m[1] : s).trim();
+  return cats.includes(v) ? v : "?";
+}
+async function askAi(env, name, cats) {
+  let timer;
+  try {
+    const run = env.AI.run(AI_MODEL, {
+      messages: [{ role: "system", content: aiPrompt(cats) }, { role: "user", content: "店名: " + name }],
+      max_tokens: 100, temperature: 0, chat_template_kwargs: { enable_thinking: false },
+    });
+    return aiAnswer(await Promise.race([run, new Promise((_, no) => { timer = setTimeout(() => no(new Error("timeout")), AI_TIMEOUT); })]), cats);
+  } catch (e) { return null; /* 無料枠を使い切った・混んでいるなど。アプリは「要確認」のままにして、あとで聞き直す */ } finally { clearTimeout(timer); }
+}
+async function classify(env, body) {
+  const b = body || {};
+  const cats = [...new Set((Array.isArray(b.cats) ? b.cats : []).map((c) => aiClean(c, 20)).filter(Boolean))].slice(0, 40);
+  const names = (Array.isArray(b.names) ? b.names : []).slice(0, AI_MAX).map((n) => aiClean(n, 80));
+  if (!cats.length || !names.length) return { cats: names.map(() => null) };
+  const out = names.map((n) => (n ? null : "?"));
+  const keys = await Promise.all(names.map(async (n) => "ai:" + (await sha16(JSON.stringify([AI_MODEL, cats, n])))));
+  if (env.DB) {      // 前に答えたものは、AIに聞き直さない
+    try {
+      await ensureSchema(env);
+      const r = await env.DB.prepare("SELECT k, v FROM kv WHERE k IN (" + keys.map(() => "?").join(",") + ")").bind(...keys).all();
+      const got = new Map((r.results || []).map((x) => [x.k, x.v]));
+      keys.forEach((k, i) => { if (out[i] === null && got.has(k)) out[i] = got.get(k); });
+    } catch (e) { /* 控えが読めなくても、AIに聞けばよい */ }
+  }
+  const ask = names.map((_, i) => i).filter((i) => out[i] === null), fresh = [];
+  await Promise.all([0, 1, 2].map(async () => { while (ask.length) { const i = ask.shift(); out[i] = await askAi(env, names[i], cats); if (out[i] !== null) fresh.push(i); } }));
+  if (env.DB && fresh.length) {
+    try { await env.DB.batch(fresh.map((i) => env.DB.prepare("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(keys[i], out[i]))); } catch (e) { /* 控えが書けなくても、答えは返す */ }
+  }
+  return { cats: out };
 }
 
 /* ---------- 保存先の切り替え ---------- */
@@ -710,6 +765,10 @@ export default {
       if (request.method === "POST" && url.pathname === "/api/settings") return json(await saveSettings(env, await readJson(request)));
       if (request.method === "POST" && url.pathname === "/api/apply") return json({ ok: true, ...(await applyOverlay(env, await readJson(request))) });
       if (request.method === "POST" && url.pathname === "/api/import") return json({ ok: true, ...(await importRecords(env, await readJson(request))) });
+      if (request.method === "POST" && url.pathname === "/api/classify") {
+        if (!env.AI) return json({ error: "AIが、まだつながっていません。Bindings で、変数名 AI の Workers AI を追加してください" }, 501);
+        return json(await classify(env, await readJson(request)));
+      }
       if (request.method === "GET" && url.pathname === "/api/info") return json(await infoD1(env));
       if (request.method === "POST" && url.pathname === "/api/migrate") return json({ ok: true, ...(await migrateFromNotion(env, url.searchParams.get("cursor"))) });
       if (request.method === "POST" && url.pathname === "/api/mail") {

@@ -303,12 +303,12 @@ const AUTO = () => cloud() || LOCAL;
 /* ========= 状態 ========= */
 let today = new Date();      // アプリを開いたまま日付が変わったら、refreshToday() で新しくする
 const S = {
-  base: [], overlay:{edits:{},added:[],deleted:[]}, learned:{}, settings:{p2pIn:true,cardPayExclude:false,csvNames:{},subIgnore:[],subGone:[],subDefs:[],subCyc:{},offAmt:{},transfer:true,budgets:{},theme:'#C3C3C0',cats:[],rules:[],fallbackCat:'食費',ufjIncomeKw:['給料','給与','賞与','ボーナス'],ufjP2pKw:[],ufjIncomeOnly:true,offsets:{},alloc:{},allowKw:[],ver:0},
+  base: [], overlay:{edits:{},added:[],deleted:[]}, learned:{}, ai:{sig:'',m:{}}, settings:{p2pIn:true,cardPayExclude:false,csvNames:{},subIgnore:[],subGone:[],subDefs:[],subCyc:{},offAmt:{},transfer:true,budgets:{},theme:'#C3C3C0',cats:[],rules:[],fallbackCat:'食費',ufjIncomeKw:['給料','給与','賞与','ボーナス'],ufjP2pKw:[],ufjIncomeOnly:true,offsets:{},alloc:{},allowKw:[],ver:0},
   meta:{loadedAt:null,fileName:null,linked:false}, cur:{y:today.getFullYear(),m:today.getMonth()+1},
   statY: today.getFullYear(), hist:{filter:'all',q:'',upto:null}, setOpen:{}, handle:null, lastMod:0, cloud:null, cursor:null, lastFull:0, sel:{on:false,ids:[]}, selDay:null,
 };
-function persist(){ try{ localStorage.setItem(LS, JSON.stringify({base:S.base,overlay:S.overlay,learned:S.learned,settings:S.settings,meta:S.meta,cloud:S.cloud,cursor:S.cursor,lastFull:S.lastFull})); }catch(e){ toast('端末に保存できませんでした'); } }
-function restore(){ try{ const d=JSON.parse(localStorage.getItem(LS)||'null'); if(d) Object.assign(S,{base:d.base||[],overlay:d.overlay||S.overlay,learned:d.learned||{},settings:{...S.settings,...(d.settings||{})},meta:d.meta||S.meta,cloud:d.cloud||null,cursor:d.cursor||null,lastFull:d.lastFull||0}); }catch(e){} }
+function persist(){ try{ localStorage.setItem(LS, JSON.stringify({base:S.base,overlay:S.overlay,learned:S.learned,ai:S.ai,settings:S.settings,meta:S.meta,cloud:S.cloud,cursor:S.cursor,lastFull:S.lastFull})); }catch(e){ toast('端末に保存できませんでした'); } }
+function restore(){ try{ const d=JSON.parse(localStorage.getItem(LS)||'null'); if(d) Object.assign(S,{base:d.base||[],overlay:d.overlay||S.overlay,learned:d.learned||{},ai:d.ai&&d.ai.m?d.ai:S.ai,settings:{...S.settings,...(d.settings||{})},meta:d.meta||S.meta,cloud:d.cloud||null,cursor:d.cursor||null,lastFull:d.lastFull||0}); }catch(e){} }
 
 /* ========= データ正規化 ========= */
 function parseDate(s){
@@ -399,6 +399,7 @@ function pickMerchant(raw){
 }
 // 以前の選び方(時刻と1文字だけの行を除く、先頭の行)。いまの店名が、これと同じなら、取り直す
 const oldFirstLine = raw => String(raw||'').split(/\s*\/\s*/).map(x=>x.trim()).find(l=>l && !/^\d{1,2}:\d{2}$/.test(l) && l.length>=2 && /[0-9A-Za-z\u3040-\u30ff\u4e00-\u9fff]/.test(l)) || '';
+const aiOf = m => { const v = Object.prototype.hasOwnProperty.call(S.ai.m,mkey(m)) ? S.ai.m[mkey(m)] : null; return v && v!=='サブスク' && CATS[v] ? v : null; };     // AIが選んだカテゴリー(「?」= 分からない は、使わない)
 const learnedOf = m => { const v = [mkey(m), nk(m), m].map(k=>Object.prototype.hasOwnProperty.call(S.learned,k) ? S.learned[k] : null).find(x=>x); return (v==='サブスク' || !knownCat(v)) ? null : v; };     // 「サブスク」は、店名だけでは決めない(金額が近いものだけ。subDefs)
 function norm(t){
   const e = S.overlay.edits[t.id] || {};
@@ -438,6 +439,7 @@ function norm(t){
   else if(learnedOf(r.merchant)){ category=learnedOf(r.merchant); csrc='learned'; }
   else if(autoCat(r)){ category=autoCat(r); csrc='auto'; }
   else if(type==='送った金額' && /^paypay_ocr/.test(String(r.source||''))){ category='その他'; csrc='auto'; }
+  else if(v<0 && aiOf(r.merchant)){ category=aiOf(r.merchant); csrc='ai'; }       // ルールで決まらない店は、AIが選んだもの(aiFill)を使う
   else { category=fallbackCat(); csrc='none'; }       // 判定できないときは仮のカテゴリー(初期は食費)。「要確認」には入る
   const recvDone = /受け取り完了/.test(String(r.raw||'')) && v>0;       // 「受け取り完了」の画面は、内容が分かるので、要確認にしない
   const ocrDone = /^paypay_ocr/.test(String(r.source||'')) && v!==0 && ocrComplete(r.raw, r.merchant);
@@ -744,7 +746,7 @@ function txRow(t, opt){
   const o = (opt && typeof opt==='object') ? opt : {};        // map(txRow) から呼ばれても、番号を設定と取り違えない
   const color = t.value>0 ? INCOME_COLOR : CATS[t.category]||CATS['その他'];
   const inner = `<div class="cat" style="background:${color}">${esc(t.category[0])}</div>
-    <div class="m"><b>${esc(t.merchant)}</b><span class="sub"><span class="tag">${esc(srcLabel(t.source))}</span>${t.review?'<span class="tag warn">要確認</span>':''}${t.group!=='main'?`<span class="tag">${esc(t.type)}</span>`:''}${t.offsetOf?'<span class="tag">相殺</span>':''}${t.advance>0&&t.advance-offOf(t)>0?'<span class="tag warn">未相殺</span>':''}${t.time}</span></div>
+    <div class="m"><b>${esc(t.merchant)}</b><span class="sub"><span class="tag">${esc(srcLabel(t.source))}</span>${t.review?'<span class="tag warn">要確認</span>':''}${t.csrc==='ai'?'<span class="tag">AI</span>':''}${t.group!=='main'?`<span class="tag">${esc(t.type)}</span>`:''}${t.offsetOf?'<span class="tag">相殺</span>':''}${t.advance>0&&t.advance-offOf(t)>0?'<span class="tag warn">未相殺</span>':''}${t.time}</span></div>
     <div class="amt ${t.value>0?'inc':''}">${t.value>0?'+':''}${yen(t.value)}</div>`;
   if(o.select){ const on = S.sel.ids.includes(t.id);
     return `<button class="tx ${on?'picked':''}" data-act="sel-row" data-id="${esc(t.id)}" data-hs="1"><span class="chk ${on?'on':''}">${on?'✓':''}</span>${inner}</button>`; }
@@ -1615,6 +1617,7 @@ function openSheet(id,day){
   const bg = document.createElement('div'); bg.className='sheet-bg';
   bg.innerHTML = `<div class="sheet"><div class="row" style="margin-bottom:14px"><h2 class="h1" style="font-size:20px">${t?'取引を編集':'取引を追加'}</h2><button class="icon-btn" data-x>✕</button></div>
     ${t?.review?`<div class="sub" style="margin-bottom:12px">${t.status==='needs_review'?'支払い完了画面を検出できなかった取引です。内容を確認してください。':'カテゴリーを選んで確定してください。'}</div>`:''}
+    ${t&&t.csrc==='ai'?'<div class="sub" style="margin-bottom:12px">カテゴリーは、AIが店名から選びました。違うときは、選び直して保存すると、次からそちらを使います。</div>':''}
     <div class="seg"><button data-dir="-1" class="${isIncome?'':'on'}">支出</button><button data-dir="1" class="${isIncome?'on':''}">収入</button></div>
     <label class="field"><span>金額(円)</span><input id="f-amt" inputmode="numeric" value="${t?Math.abs(t.value):''}" placeholder="0"></label>
     <label class="field"><span>店名・内容</span><input id="f-mer" value="${t?esc(t.merchant):''}"></label>
@@ -1891,7 +1894,7 @@ async function checkWorkerVersion(){
   if(blocked()){ render(); return; }
   if(route().p==='sync' && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) render();
 }
-const cloudInfoText = () => !cloudInfo ? '「状態を確認」を押してください' : cloudInfo.error ? '確認できませんでした: '+cloudInfo.error : `いまの保存先: ${cloudInfo.backend==='d1'?'Cloudflare(D1)':'Notion'} / D1につながっている: ${cloudInfo.d1?'はい':'いいえ'}${cloudInfo.rows==null?'':` / D1の取引: ${cloudInfo.rows}件`} / プログラムの版: ${cloudInfo.version||1}${workerLatest?(workerOutdated()?`(最新は ${workerLatest}。更新できます)`:'(最新です)'):''}`;
+const cloudInfoText = () => !cloudInfo ? '「状態を確認」を押してください' : cloudInfo.error ? '確認できませんでした: '+cloudInfo.error : `いまの保存先: ${cloudInfo.backend==='d1'?'Cloudflare(D1)':'Notion'} / D1につながっている: ${cloudInfo.d1?'はい':'いいえ'} / AIの自動判定: ${cloudInfo.ai?'使える':'なし'}${cloudInfo.rows==null?'':` / D1の取引: ${cloudInfo.rows}件`} / プログラムの版: ${cloudInfo.version||1}${workerLatest?(workerOutdated()?`(最新は ${workerLatest}。更新できます)`:'(最新です)'):''}`;
 const setMigStatus = (t) => { const el = document.getElementById('mig-status'); if(el) el.textContent = t; };
 async function loadCloudInfo(){ try{ const r = await cloudFetch('/api/info'); cloudInfo = await r.json(); if(!r.ok) cloudInfo = {error: cloudInfo.error||('エラー '+r.status)}; }catch(e){ cloudInfo = {error:'通信できません'}; } await fetchRelease(); setMigStatus(cloudInfoText()); if(blocked() || document.getElementById('blk-msg')) render(); }
 async function migrateToD1(){
@@ -1994,7 +1997,7 @@ async function pullSettings(){
 async function loadLocal(manual){
   if(applying||!AUTO()) return false;
   try{
-    if(cloud()){ const ok = await loadCloud(manual); if(ok) await pullSettings(); uploadQueued(); return ok; }
+    if(cloud()){ const ok = await loadCloud(manual); if(ok) await pullSettings(); uploadQueued(); if(ok) aiFill(); return ok; }
     const res = await fetch('/transactions.json',{cache:'no-store'});
     if(!res.ok){ if(manual) toast('読み込みに失敗しました('+res.status+')'); return; }
     const text = await res.text();
@@ -2004,6 +2007,35 @@ async function loadLocal(manual){
     return true;
   }catch(e){ if(manual) toast('接続できません'); }
   return false;
+}
+/* ルールで決まらない店のカテゴリーを、中継役のAIに聞く。中継役に、AIがつながっていないときは、何もしない(今までどおり「要確認」)
+   送るのは、店名とカテゴリーの一覧だけ。銀行の明細は、振込の相手の名前が入ることがあるので、送らない */
+let aiBusy = false, aiNext = 0;
+const aiCats = () => CAT_NAMES.filter(c=>c!=='サブスク');
+function aiTargets(){
+  const m = new Map();
+  all().forEach(t=>{ const k = mkey(t.merchant);
+    if(t.csrc==='none' && t.group==='main' && t.value<0 && /^(paypay|card)_/.test(String(t.source||'')) && /[\p{L}\p{N}]{2}/u.test(t.merchant) && t.merchant!=='(店名なし)' && !Object.prototype.hasOwnProperty.call(S.ai.m,k) && !m.has(k)) m.set(k,t.merchant); });
+  return [...m];
+}
+async function aiFill(){
+  if(!cloud() || aiBusy || Date.now()<aiNext) return;
+  aiBusy = true; let changed = false;
+  try{
+    for(let i=0;i<20;i++){
+      const cats = aiCats(), sig = cats.join('|');
+      if(S.ai.sig!==sig) S.ai = {sig, m:Object.fromEntries(Object.entries(S.ai.m).filter(([,v])=>v!=='?' && CATS[v]))};      // カテゴリーが変わったら、分からなかった店は聞き直す
+      const list = aiTargets().slice(0,10); if(!list.length) break;
+      const res = await cloudFetch('/api/classify',{method:'POST',body:JSON.stringify({names:list.map(x=>x[1]),cats})});
+      if(!res.ok){ aiNext = Date.now() + (res.status===404||res.status===501 ? 6*60 : 30)*60000; break; }      // AIがつながっていない・混んでいる: しばらく聞かない
+      const o = await res.json(), got = Array.isArray(o.cats) ? o.cats : []; let miss = false;
+      list.forEach(([k],j)=>{ const v = got[j]; if(v==='?' || cats.includes(v)){ S.ai.m[k] = v; if(v!=='?') changed = true; } else miss = true; });
+      persist();
+      if(miss){ aiNext = Date.now()+30*60000; break; }      // 答えが取れなかった店がある(無料枠を使い切ったなど): 30分後に、また聞く
+    }
+  }catch(e){ aiNext = Date.now()+5*60000; }
+  aiBusy = false;
+  if(changed && !(route().p==='sync' && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) render();
 }
 /* 定期的な同期: 読み込めたら、前に送れなかった編集・設定を、送り直す */
 async function syncNow(){
@@ -2263,7 +2295,7 @@ document.addEventListener('click',ev=>{
   else if(act==='disconnect'){ S.cloud=null; lastLocalText=null; S.cursor=null; persist(); render(); toast('接続を解除しました'); }
   else if(act==='save') saveOut();
   else if(act==='sample') sample();
-  else if(act==='clear'){ if(confirm('この端末に保存したデータを消去します(Box上のファイルは消えません)')){ try{localStorage.removeItem(LS);}catch(e){} S.base=[]; S.overlay={edits:{},added:[],deleted:[]}; S.learned={}; S.meta={loadedAt:null,fileName:null,linked:false}; render(); } }
+  else if(act==='clear'){ if(confirm('この端末に保存したデータを消去します(Box上のファイルは消えません)')){ try{localStorage.removeItem(LS);}catch(e){} S.base=[]; S.overlay={edits:{},added:[],deleted:[]}; S.learned={}; S.ai={sig:'',m:{}}; S.meta={loadedAt:null,fileName:null,linked:false}; render(); } }
 });
 document.addEventListener('input',ev=>{
   if(ev.target.id==='hist-q'){            // 打つたびに、一覧だけを更新する(入力欄は作り直さない)
