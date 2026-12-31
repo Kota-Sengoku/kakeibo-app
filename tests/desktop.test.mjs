@@ -90,7 +90,7 @@ ok(html.includes('@media (hover:hover)') && html.includes('.btn:hover:not(:activ
   const L = (h) => { const [r, g, b] = [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
   const C = (a, b) => (Math.max(L(a), L(b)) + .05) / (Math.min(L(a), L(b)) + .05);
   const low = Object.values(ROMAN).flatMap((t) => ['--text', '--text2', '--income', '--expense', '--accent', '--sun', '--sat'].flatMap((k) => ['--bg', '--surface'].filter((b) => C(t[k], t[b]) < 4.5).map((b) => k + b)));
-  ok(low.length === 0 && Object.values(ROMAN).every((t) => C('#17120E', t['--sunset']) >= 4.5 && C(t['--text'], t['--wash']) >= 4.5), 'ロマン: 文字の色は、背景に対して読みやすい(コントラスト4.5以上) ' + low.join());
+  ok(low.length === 0 && Object.values(ROMAN).every((t) => C('#17120E', t['--sunset']) >= 4.5 && ['--text', '--income', '--expense', '--sun', '--sat'].every((k) => C(t[k], t['--wash']) >= 4.5)), 'ロマン: 文字の色は、背景に対して読みやすい(コントラスト4.5以上) ' + low.join());
   const sun = [.../M([^Z]+)Z/.exec(art)[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]); let a = 0; sun.forEach((p, i) => { const q = sun[(i + 1) % sun.length]; a += p[0] * q[1] - q[0] * p[1]; });
   const F = (1 + Math.sqrt(5)) / 2; ok(!/NaN/.test(art) && Math.abs(Math.abs(a) / 2 / (1000 * 1000 * F) - 1 / F ** 3) < .003, 'ロマン: 夕日の面積は、黄金長方形の 1/φ³');
   // 収支カードの絵(12か月分と、黄金比)
@@ -103,6 +103,13 @@ ok(html.includes('@media (hover:hover)') && html.includes('.btn:hover:not(:activ
   ok(new Set(y).size === 12 && !y.includes('golden') && y.every((v, i) => v === at(2028, i + 1)), 'ロマン: 1年の12か月に、ちがう絵が1枚ずつ付く');
   ok(new Set([...Array(13)].map((_, n) => at(2027, 1, { k: '2027-1', n }))).size === 13 && at(2027, 2, { k: '2027-1', n: 5 }) === y[1], 'ロマン: 押すと次の絵になり、別の月に移ると、その月の絵に戻る');
   M.run("S.settings.theme='#F8F5EE';S.cur={y:2027,m:1};S.meta.art=0;location.hash='#/cal';render()"); const on = M.get('app.innerHTML');
+  { const day = (h) => [...h.matchAll(/<button class="cell[^>]*data-d="([^"]+)"/g)].map((m) => m[1]);
+    M.run('render()'); const again = M.get('app.innerHTML');
+    ok(day(on).length === 31 && day(on).join() === [...Array(31)].map((_, i) => '2027-01-' + String(i + 1).padStart(2, '0')).join() && !/NaN|Infinity|undefined/.test(on), 'ロマン: カレンダーの日付は、これまでどおり順番に並ぶ');
+    ok(again === on, 'ロマン: カレンダーの形は、描き直しても変わらない');
+    M.run("globalThis.__b=S.base;S.base=[['01',500],['05',9000],['09',300],['12',7000],['20',8000],['25',100]].map(([d,v])=>({id:'t'+d,date:'2027/01/'+d+' 12:00:00',amount:String(v),amount_value:-v,merchant:'店'+d,transaction_type:'支払い',status:'confirmed',source:'paypay_csv',raw:''}));render()");
+    const sp = [...M.get('app.innerHTML').matchAll(/<button class="cell[^"]*spent"[^>]*data-d="([^"]+)"/g)].map((m) => m[1]).join(); M.run('S.base=globalThis.__b;render()');
+    ok(sp === '2027-01-05,2027-01-12,2027-01-20', 'ロマン: 色の面が付くのは、その月に多く使った3日だけ ' + sp); }
   M.run("S.settings.theme='#D4D4D1';render()"); const off = M.get('app.innerHTML');
-  ok(!off.includes('data-act="art"') && !off.includes('class="art"') && off.includes('<div class="card bigc"><div class="sub">今月の収支'), 'ロマン以外のデザインには、絵も説明も出ない');
+  ok(!off.includes('data-act="art"') && !off.includes('class="art"') && !off.includes('--r:') && off.includes('<div class="card bigc"><div class="sub">今月の収支'), 'ロマン以外のデザインには、絵も説明も出ない');
   ok(on.includes('data-act="art"') && on.includes('class="art"') && !/リーマン|ナビエ|エルデシュ|黄金比/.test(on), 'ロマン: カードに絵が出て、絵の名前や式の文字は出ない'); }
