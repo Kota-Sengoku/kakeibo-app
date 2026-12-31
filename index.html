@@ -238,6 +238,86 @@ button,a,.cell,.tx{touch-action:manipulation}
   .tabs a:hover:not(.on){filter:brightness(.95)}
   button,.chip,.cell,.tx,.sidenav a{cursor:pointer}
 }
+/* ===== デザイン「ロマン」(設定の背景色で選ぶ) =====
+   寸法はすべて黄金比 φ=1.618 の並び: 余白・角丸 5/8/13/21/34/55、文字 10/13/16/21/26/34/42、幅の分け方 1:φ、カードの縦横 φ:1 */
+[data-look=roman]{--phi:1.618;--serif:'Zen Antique','Hiragino Mincho ProN','Yu Mincho',serif;--sans:'Zen Kaku Gothic New',-apple-system,'Hiragino Sans','Yu Gothic UI','Meiryo',sans-serif;--blob:61.8% 38.2% 55% 45% / 45% 61.8% 38.2% 55%}
+[data-look=roman] body{font-size:16px;line-height:1.618}
+[data-look=roman] #app{padding-left:21px;padding-right:21px}
+[data-look=roman] .card{border:0;border-radius:21px;padding:21px;margin-bottom:21px}
+[data-look=roman] .h1{font-size:26px;font-weight:400;line-height:1.3}
+[data-look=roman] .big,[data-look=roman] .v,[data-look=roman] .amt{font-weight:400;letter-spacing:0;line-height:1.3}
+[data-look=roman] .sub{font-size:13px}
+[data-look=roman] .icon-btn{width:42px;height:42px;border:0;background:none;border-radius:var(--blob)}
+[data-look=roman] .nav-month{margin:5px 0 13px}
+/* 今月の収支: 黄金長方形 */
+[data-look=roman] .statrow{gap:13px;margin-bottom:21px}
+[data-look=roman] .bigc{position:relative;overflow:hidden;padding:21px}
+[data-look=roman] .bigc .big{font-size:42px;color:var(--text);max-width:61.8%}
+[data-look=roman] .bigc .art{position:absolute;inset:0;width:100%;height:100%}
+[data-look=roman] .bigc>div{position:relative;z-index:1}
+[data-look=roman] .statrow .card:not(.bigc){padding:13px 13px 13px 16px}
+[data-look=roman] .statrow .card{margin:0}
+[data-look=roman] .statrow .v{font-size:21px;margin-top:0}
+/* カレンダー */
+[data-look=roman] .calcard{padding:13px 8px!important}
+[data-look=roman] .dow div{font-size:13px;font-weight:500;padding:0 0 5px}
+[data-look=roman] .cell{border:0;border-radius:13px;position:relative;isolation:isolate}
+[data-look=roman] .cell .d{font-family:var(--serif);font-size:16px;font-weight:400;line-height:1.5}
+[data-look=roman] .cell .e,[data-look=roman] .cell .i{font-size:10px;font-weight:700}
+[data-look=roman] .cell.sel{background:none}
+[data-look=roman] .cell.sel::before{content:'';position:absolute;inset:-3px 1px 1px;z-index:-1;background:var(--sunset);border-radius:var(--blob)}
+[data-look=roman] .cell.sel *{color:#17120E!important}
+[data-look=roman] .cell.today .d{border-bottom:3px solid var(--text);border-radius:0 0 34% 21%/0 0 8px 5px;line-height:1.25}
+[data-look=roman] .cell.today.sel .d{border-color:#17120E}
+/* 取引の行 */
+[data-look=roman] .tx{gap:13px;padding:13px 0}
+[data-look=roman] .cat{width:42px;height:42px;border-radius:var(--blob);font-family:var(--serif);font-size:16px;font-weight:400}
+[data-look=roman] .tx:nth-child(even) .cat,[data-look=roman] .swipe:nth-child(even) .cat{border-radius:38.2% 61.8% 45% 55% / 55% 38.2% 61.8% 45%}
+[data-look=roman] .tx .m b{font-weight:700;line-height:1.5}
+[data-look=roman] .amt{font-size:21px}
+[data-look=roman] .tag{font-size:11px;border-radius:5px;padding:0 8px}
+[data-look=roman] .tag.warn{background:var(--sunset);color:#17120E}
+/* 押すもの */
+[data-look=roman] .btn{background:var(--text);color:var(--bg);border-radius:13px;padding:13px 21px}
+[data-look=roman] .btn.sm{padding:8px 13px}
+[data-look=roman] .btn.ghost{background:var(--nav);color:var(--text)}
+[data-look=roman] .btn.danger{background:none;color:var(--expense)}
+[data-look=roman] .chip{border:0;border-radius:13px;padding:8px 13px}
+[data-look=roman] .sheet .chip:not(.on){background:var(--nav);color:var(--text)}
+[data-look=roman] .fab{width:68px;height:68px;border-radius:var(--blob);background:var(--sunset);color:#17120E;box-shadow:none;right:max(21px,calc(50% - 219px))}
+[data-look=roman] .fab .ico{width:34px;height:34px;stroke-width:2.6}
+[data-look=roman] .nav{border-radius:0;border-top:0;background:var(--bg);box-shadow:0 -1px 0 var(--border)}
+[data-look=roman] .nav a,[data-look=roman] .nav a.on{position:relative;font-size:11px;color:var(--text2)}
+[data-look=roman] .nav a.on{color:var(--text);font-weight:700}
+[data-look=roman] .nav a.on::before{content:'';position:absolute;width:42px;height:39px;top:13px;left:calc(50% - 21px);background:var(--sunset);border-radius:var(--blob);z-index:-1}
+[data-look=roman] .nav a.on .ico{color:#17120E;stroke-width:2.2}
+[data-look=roman] .tabs,[data-look=roman] .seg{border-radius:13px;padding:3px}
+[data-look=roman] .sheet{border-radius:34px 34px 0 0;padding:34px 21px calc(34px + env(safe-area-inset-bottom))}
+[data-look=roman] .field{margin-bottom:21px}
+[data-look=roman] .field input{border-radius:13px;padding:13px}
+[data-look=roman] .foldhd b,[data-look=roman] .card>b{font-family:var(--serif);font-size:18px;font-weight:400}
+[data-look=roman] .foldhd.solo{border-radius:21px;padding:21px}
+[data-look=roman] .bar{height:8px}
+@media (max-width:959px){
+  [data-look=roman] .statrow{grid-template-columns:minmax(0,1fr) minmax(0,1.618fr)}
+  [data-look=roman] .bigc{aspect-ratio:1.618}
+  [data-look=roman] .cell{min-height:0;aspect-ratio:1/1.272;padding:3px 0}      /* 1.272 = √φ */
+}
+@media (min-width:960px){
+  [data-look=roman] #app{padding:0}
+  [data-look=roman] .statrow{grid-template-columns:2.618fr 1fr 1.618fr;gap:21px}
+  [data-look=roman] .bigc{min-height:178px}
+  [data-look=roman] .statrow .big{font-size:42px}[data-look=roman] .statrow .v{font-size:26px}
+  [data-look=roman] .bigc .art{left:auto;right:0;width:288px;height:178px}
+  [data-look=roman] .calwrap{gap:21px}[data-look=roman] .calcol{flex:1.618}[data-look=roman] .daypanel{flex:1 1 0;min-width:300px}
+  [data-look=roman] .cell{padding:8px 13px}
+  [data-look=roman] .cell .e,[data-look=roman] .cell .i{background:none;padding:0}
+  [data-look=roman] .side{background:var(--surface);border:0;padding:34px 21px}
+  [data-look=roman] .brand .logo{border-radius:var(--blob);background:var(--sunset);color:#17120E}
+  [data-look=roman] .addbtn{background:var(--sunset);color:#17120E;box-shadow:none;border-radius:13px}
+  [data-look=roman] .sidenav a.on{background:var(--nav);color:var(--text)}
+  [data-look=roman] .sheet{border-radius:34px}
+}
 </style>
 </head>
 <body>
@@ -728,7 +808,7 @@ function viewCal(txs){
   }
   return `
   <div class="nav-month"><button class="icon-btn" data-act="mprev">${svg('left')}</button><h1 class="h1">${y}年${m}月</h1><button class="icon-btn" data-act="mnext">${svg('right')}</button><button class="btn ghost sm dsk" data-act="today">今日に移動</button></div>
-  <div class="statrow"><div class="card bigc"><div class="sub">今月の収支</div><div class="big ${i-e>=0?'inc':'exp'}">${yen(i-e)}</div></div><div class="card"><div class="sub">収入</div><div class="v inc">${yen(i)}</div></div><div class="card"><div class="sub">支出</div><div class="v exp">${yen(e)}</div></div></div>
+  <div class="statrow"><div class="card bigc">${romanOf()?romanArt():''}<div class="sub">今月の収支</div><div class="big ${i-e>=0?'inc':'exp'}">${yen(i-e)}</div></div><div class="card"><div class="sub">収入</div><div class="v inc">${yen(i)}</div></div><div class="card"><div class="sub">支出</div><div class="v exp">${yen(e)}</div></div></div>
   ${budgetCard}
   <div class="calwrap"><div class="calcol">
     ${reviewBanner(txs)}
@@ -1252,7 +1332,25 @@ async function importCsvFiles(files){
 }
 
 /* ===== テーマ(背景の色から、文字・カード・収入/支出の色を自動で決める) ===== */
-const THEMES = [['ライトグレー','#D4D4D1'],['グレー','#C3C3C0'],['ベージュ','#D9D4C9'],['青みグレー','#BFC5CC'],['ダークグレー','#3A3A38'],['ブラック','#1C1C1C']];
+const THEMES = [['ライトグレー','#D4D4D1'],['グレー','#C3C3C0'],['ベージュ','#D9D4C9'],['青みグレー','#BFC5CC'],['ダークグレー','#3A3A38'],['ブラック','#1C1C1C'],['ロマン','#F8F5EE'],['ロマン 夜','#1D1714']];
+/* デザイン「ロマン」: 背景色として選ぶと、色だけでなく、形・文字・余白も変わる(CSS の [data-look=roman])。生成りの地・沈む夕日・黒い一筆 */
+const ROMAN = {
+  '#f8f5ee':{'--bg':'#F8F5EE','--surface':'#FFFFFF','--nav':'#EDE7DB','--text':'#17120E','--text2':'#5C5248','--faint':'#9A8F82','--border':'rgba(23,18,14,.13)','--accent':'#B04A28','--on-accent':'#FFFFFF','--sunset':'#DB7656','--income':'#2F6350','--expense':'#A33B1E','--sun':'#B04A28','--sat':'#3F5F7D'},
+  '#1d1714':{'--bg':'#1D1714','--surface':'#2A221D','--nav':'#372D26','--text':'#F8F1E6','--text2':'#C6B9AA','--faint':'#85786B','--border':'rgba(248,241,230,.15)','--accent':'#EE9474','--on-accent':'#17120E','--sunset':'#DB7656','--income':'#93C9AF','--expense':'#F2A085','--sun':'#EE9474','--sat':'#9DBCD8'}};
+const romanOf = () => ROMAN[String(S.settings.theme||'').toLowerCase()] || null;
+/* 今月の収支に描く絵。1618×1000 の黄金長方形を、正方形で割り続けた右側に、対数らせん r = r0·φ^(-2t/π) を一筆で描く
+   夕日の面積は、カードの面積の 1/φ³(23.6%) */
+function romanArt(){
+  const F = (1+Math.sqrt(5))/2, H = 1000, W = H*F, f = n => n.toFixed(1);
+  const cx = H + (W-H)*.2764, cy = H*.7236;                 // らせんの目(分割が集まる点)
+  const R = Math.sqrt(W*H/F**3/Math.PI), sx = W-R*1.08, sy = H/F;
+  let sun = ''; for(let i=0;i<=72;i++){ const a = i/72*2*Math.PI, r = R*(1+.034*Math.sin(2*a+.8)+.021*Math.sin(3*a+2)); sun += (i?'L':'M')+f(sx+r*Math.cos(a))+' '+f(sy+r*Math.sin(a)); }
+  const r0 = Math.hypot(cx-H,cy), a0 = Math.atan2(-cy,H-cx), L = [], Q = [];
+  for(let i=-2;i<=150;i++){ const t = i/150*Math.PI*2.35, r = r0*F**(-2*t/Math.PI), a = a0+t, w = 17*(r/r0)**.382*(1+.09*Math.sin(t*3.1)), x = cx+r*Math.cos(a), y = cy+r*Math.sin(a);
+    L.push(f(x+w*Math.cos(a))+' '+f(y+w*Math.sin(a))); Q.unshift(f(x-w*Math.cos(a))+' '+f(y-w*Math.sin(a))); if(i===150) L.push(f(x+w*Math.cos(a+1.2))+' '+f(y+w*Math.sin(a+1.2))); }
+  let x0 = H, y0 = 0, w = W-H, h = H, g = 'M'+H+' 0V'+H; const cut = [()=>{ g+='M'+f(x0)+' '+f(y0+w)+'H'+f(x0+w); y0+=w; h-=w; },()=>{ g+='M'+f(x0+w-h)+' '+f(y0)+'V'+f(y0+h); w-=h; },()=>{ g+='M'+f(x0)+' '+f(y0+h-w)+'H'+f(x0+w); h-=w; },()=>{ g+='M'+f(x0+h)+' '+f(y0)+'V'+f(y0+h); x0+=h; w-=h; }]; cut.forEach(c=>c());
+  return '<svg class="art" viewBox="0 0 '+f(W)+' '+H+'" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path d="'+sun+'Z" fill="var(--sunset)"/><g transform="translate('+f((W+H)/2*.1)+' 50) scale(.9)"><path d="'+g+'" fill="none" stroke="var(--text)" stroke-width="3" opacity=".2"/><path d="M'+L.join('L')+'L'+Q.join('L')+'Z" fill="var(--text)" stroke="var(--text)" stroke-width="22" stroke-linejoin="round"/></g></svg>';
+}
 const hex2rgb = h => { h=h.replace('#',''); return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16)); };
 const rgb2hex = (r,g,b) => '#'+[r,g,b].map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
 function rgb2hsl(r,g,b){
@@ -1299,7 +1397,10 @@ function makeTheme(bg){
 function applyTheme(){
   const bg = /^#[0-9a-f]{6}$/i.test(S.settings.theme||'') ? S.settings.theme : '#C3C3C0';
   const root = document.documentElement;
-  for(const [k,v] of Object.entries(makeTheme(bg))) root.style.setProperty(k,v);
+  const rm = romanOf();
+  if(root.dataset){ if(rm) root.dataset.look = 'roman'; else delete root.dataset.look; }
+  for(const [k,v] of Object.entries({'--accent':'#A87D3E','--on-accent':'#FBF7EE',...(rm||makeTheme(bg))})) root.style.setProperty(k,v);
+  if(rm && document.head && !document.getElementById('roman-font')){ const l = document.createElement('link'); l.id = 'roman-font'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Zen+Antique&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap'; document.head.appendChild(l); }
   const meta = document.querySelector('meta[name="theme-color"]'); if(meta) meta.setAttribute('content',bg);
 }
 function setTheme(hex){ S.settings.theme = hex; applyTheme(); persist(); markSettings(); render(); }
@@ -1523,7 +1624,7 @@ function viewSync(txs){
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">${chipsOf(S.settings.cardPayKw||DEFAULT_CARDPAY,'cardpay')}</div>
     <button class="btn ghost sm" data-act="kw-add" data-k="cardpay">言葉を追加</button></div>`;
   const themeCard = `<div class="card fold ${op('theme')}"><button class="foldhd" data-act="set-toggle" data-k="theme"><b>背景の色</b><span class="chev">›</span></button><div class="sub" style="margin:6px 0 12px">背景の色を選ぶと、文字やカードの色が、見やすいように自動で変わります。</div>
-    <div style="display:flex;flex-wrap:wrap;gap:10px">${THEMES.map(([n,c])=>`<button data-act="theme" data-c="${c}" style="width:64px;text-align:center;font-size:11px;font-weight:600"><span style="display:block;height:38px;border-radius:12px;background:${c};border:2px solid ${curTheme===c.toLowerCase()?'var(--accent)':'var(--border)'};margin-bottom:4px"></span>${n}</button>`).join('')}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px">${THEMES.map(([n,c])=>`<button data-act="theme" data-c="${c}" style="width:64px;text-align:center;font-size:11px;font-weight:600"><span style="display:block;height:38px;border-radius:12px;background:${ROMAN[c.toLowerCase()]?`radial-gradient(circle at 61.8% 50%,#DB7656 9px,${c} 10px)`:c};border:2px solid ${curTheme===c.toLowerCase()?'var(--accent)':'var(--border)'};margin-bottom:4px"></span>${n}</button>`).join('')}</div>
     <label class="row" style="margin-top:14px"><span>好きな色を選ぶ</span><input id="theme-color" type="color" value="${curTheme}" style="width:56px;height:36px;border:0;background:none;padding:0"></label></div>`;
   const bySrc = {}; txs.forEach(t=>{ const l=srcLabel(t.source); bySrc[l]=(bySrc[l]||0)+1; });
   const maxSrc = Math.max(1,...Object.values(bySrc));
