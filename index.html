@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wrO+UrNhqZyQgzNy/B+5eEKjZMoVajW052YinRZ9OQM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>家計簿</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -398,15 +398,70 @@ const S = {
   meta:{loadedAt:null,fileName:null,linked:false}, cur:{y:today.getFullYear(),m:today.getMonth()+1},
   statY: today.getFullYear(), hist:{filter:'all',q:'',upto:null}, setOpen:{}, handle:null, lastMod:0, cloud:null, cursor:null, lastFull:0, sel:{on:false,ids:[]}, selDay:null,
 };
+/* ========= 外から来たデータの検査 =========
+   ファイル・中継役・この端末の保存領域から読むものは、すべてここを通す。形が違うもの・ありえない値は、使わない
+   (画面を壊す・命令を紛れ込ませる・計算をおかしくするデータを、入口で止める)。正しいデータは、そのまま通る */
+const MAX_YEN = 1e10;
+const plain = v => !!v && typeof v==='object' && !Array.isArray(v);
+const okYen = v => typeof v==='number' && Math.abs(v)<=MAX_YEN;
+const TX_LEN = {id:300,date:100,captured_at:100,amount:100,merchant:500,transaction_type:100,category:100,status:100,source:200,raw:20000};
+function cleanFields(o){
+  let r = o; const set = (k,v) => { if(r===o) r = {...o}; if(v===undefined) delete r[k]; else r[k] = v; };
+  for(const k of Object.keys(o)){ const v = o[k];
+    if(k==='amount_value'){ if(v!==null && !okYen(v)) set(k, typeof v==='string' && v.trim() && okYen(+v) ? +v : undefined); }
+    else if(Object.prototype.hasOwnProperty.call(TX_LEN,k)){
+      if(v===null || v===undefined) continue;
+      if(typeof v==='object') set(k, undefined); else if(typeof v!=='string') set(k, String(v)); else if(v.length>TX_LEN[k]) set(k, v.slice(0,TX_LEN[k])); }
+  }
+  return r;
+}
+const cleanList = a => (Array.isArray(a)?a:[]).filter(plain).map(cleanFields).filter(t=>t.id && !(t.id in Object.prototype));
+const strs = a => a.filter(x=>typeof x==='string' && x.length<=500);
+const dict = (o,f) => plain(o) ? Object.fromEntries(Object.entries(o).filter(([k,v])=>!(k in Object.prototype) && f(v))) : {};
+const isStr = v => typeof v==='string' && v.length<=500, yenish = v => v===null || okYen(v) || (typeof v==='string' && !!v.trim() && okYen(+v));
+const cleanEdits = o => { const e = dict(o,plain); Object.keys(e).forEach(k=>{ e[k] = cleanFields(e[k]); }); return e; };
+const cleanLearned = o => dict(o, v=>v===null || isStr(v));
+const LIST_OK = {subIgnore:strs, subGone:strs, ufjIncomeKw:strs, ufjP2pKw:strs, cardPayKw:strs, allowKw:strs,
+  cats:a=>a.filter(c=>plain(c) && isStr(c.name) && c.name.trim() && c.name.length<=60),
+  rules:a=>a.filter(r=>plain(r) && isStr(r.kw) && isStr(r.cat)),
+  subDefs:a=>a.filter(d=>plain(d) && isStr(d.key) && okYen(d.amount) && [d.dom,d.mon].every(x=>x==null || (Number.isInteger(x) && x>=0 && x<=31)) && (d.cycle==null || isStr(d.cycle)))};
+const DICT_OK = {subCyc:v=>v==='yearly'||v==='monthly', budgets:yenish, offAmt:yenish, alloc:yenish, csvNames:isStr, offsets:v=>isStr(v) || (Array.isArray(v) && v.every(isStr))};
+function cleanSettings(o){
+  if(!plain(o)) return {};
+  const r = {...o};
+  for(const k of Object.keys(LIST_OK)) if(k in r){ if(Array.isArray(r[k])) r[k] = LIST_OK[k](r[k]); else delete r[k]; }
+  for(const k of Object.keys(DICT_OK)) if(k in r){ if(plain(r[k])) r[k] = dict(r[k],DICT_OK[k]); else delete r[k]; }
+  if('fallbackCat' in r && !isStr(r.fallbackCat)) delete r.fallbackCat;
+  if('theme' in r && !/^#[0-9a-f]{6}$/i.test(isStr(r.theme)?r.theme:'')) delete r.theme;
+  if('ver' in r && !Number.isFinite(r.ver)) delete r.ver;
+  if('learned' in r) r.learned = cleanLearned(r.learned);
+  return r;
+}
+/* 中継役の状態の返事。文字を、そのまま画面に出さないように、数・はい/いいえ・短い文だけにする */
+const cleanInfo = j => plain(j) ? {version:Number.isFinite(j.version)?j.version:1, backend:j.backend==='d1'?'d1':'notion', d1:j.d1===true, ai:j.ai===true, notion:j.notion===true, weakKey:j.weakKey===true, rows:Number.isFinite(j.rows)?j.rows:null, error:j.error ? (isStr(j.error)?j.error:'返事の形が正しくありません') : undefined} : {error:'返事の形が正しくありません'};
+function cleanState(d){
+  const o = plain(d.overlay) ? d.overlay : {}, map = x => plain(x) && plain(x.m) ? {...x, sig:isStr(x.sig)||typeof x.sig==='string'?x.sig:'', m:dict(x.m,isStr)} : null, ai = map(d.ai), geo = plain(d.geo) && plain(d.geo.m) ? {m:dict(d.geo.m,isStr)} : null;
+  return {base:cleanList(d.base), overlay:{edits:cleanEdits(o.edits), added:cleanList(o.added), deleted:Array.isArray(o.deleted)?strs(o.deleted):[]},
+    learned:cleanLearned(d.learned), ai:ai||S.ai, geo:geo||S.geo, settings:{...S.settings,...cleanSettings(d.settings)},
+    meta:plain(d.meta) ? {...S.meta,...dict(d.meta,v=>v===null||typeof v!=='object')} : S.meta,
+    cloud:plain(d.cloud) && isStr(d.cloud.url) && isStr(d.cloud.key) && d.cloud.url && d.cloud.key ? d.cloud : null,
+    cursor:isStr(d.cursor) ? d.cursor : null, lastFull:Number.isFinite(d.lastFull) ? d.lastFull : 0};
+}
 function persist(){ try{ localStorage.setItem(LS, JSON.stringify({base:S.base,overlay:S.overlay,learned:S.learned,ai:S.ai,geo:S.geo,settings:S.settings,meta:S.meta,cloud:S.cloud,cursor:S.cursor,lastFull:S.lastFull})); }catch(e){ toast('端末に保存できませんでした'); } }
-function restore(){ try{ const d=JSON.parse(localStorage.getItem(LS)||'null'); if(d) Object.assign(S,{base:d.base||[],overlay:d.overlay||S.overlay,learned:d.learned||{},ai:d.ai&&d.ai.m?d.ai:S.ai,geo:d.geo&&d.geo.m?d.geo:S.geo,settings:{...S.settings,...(d.settings||{})},meta:d.meta||S.meta,cloud:d.cloud||null,cursor:d.cursor||null,lastFull:d.lastFull||0}); }catch(e){} }
+function restore(){
+  const text = localStorage.getItem(LS); if(!text) return;
+  try{ const d = JSON.parse(text); if(plain(d)) Object.assign(S, cleanState(d)); }
+  catch(e){ try{ localStorage.setItem(LS+'.broken', text); }catch(_){} }      // 読めないほど壊れていたら、上書きで消えないように、別の名前で残す
+}
 
 /* ========= データ正規化 ========= */
 function parseDate(s){
   if(!s) return null;
   const m = String(s).match(/(\d{4})年(\d{1,2})月(\d{1,2})日(?:\s*(\d{1,2})時(\d{1,2})分)?/) || String(s).match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
   if(!m) return null;
-  return {day:`${m[1]}-${pad(m[2])}-${pad(m[3])}`, time:m[4]!=null?`${pad(m[4])}:${m[5]}`:''};
+  const y = +m[1], mo = +m[2], d = +m[3];
+  if(y<1900 || y>2200 || mo<1 || mo>12 || d<1 || d>new Date(y,mo,0).getDate()) return null;      // 13月・45日など、ありえない日付は使わない
+  return {day:`${m[1]}-${pad(m[2])}-${pad(m[3])}`, time:m[4]!=null && +m[4]<24 && +m[5]<60 ? `${pad(m[4])}:${m[5]}` : ''};
 }
 /* 全角/半角・大文字小文字・空白の違いを無視して比べるためのキー */
 const nk = s => String(s||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
@@ -497,7 +552,7 @@ function norm(t){
   const e = S.overlay.edits[t.id] || {};
   const r = {...t, ...e};
   if(!e.merchant && r.raw && String(r.merchant||'').startsWith('{') && String(r.raw).trim().startsWith('{')){     // 店名が、元の行(JSON)の文字になっていたものは、取引先を取り出す
-    try{ const j = JSON.parse(r.raw); const m = j['取引先'] || j['摘要内容'] || j['摘要']; if(m) r.merchant = m; }catch(_){}
+    try{ const j = JSON.parse(r.raw); const m = j['取引先'] || j['摘要内容'] || j['摘要']; if(typeof m==='string') r.merchant = m; }catch(_){}
   }
   if(!e.merchant && r.raw && /^paypay_ocr/.test(String(r.source||''))){        // スクリーンショットの取り込みは、店名を取り直す
     const best = pickMerchant(r.raw), cur = String(r.merchant||'');
@@ -505,7 +560,7 @@ function norm(t){
   }
   const d = parseDate(r.date) || parseDate(r.captured_at) || {day:ymd(today),time:''};
   let v = r.amount_value;
-  if(v==null){ const n = parseInt(String(r.amount||'').replace(/[^\d]/g,''),10); v = isNaN(n)?0:-n; }
+  if(v==null){ const n = parseInt(String(r.amount||'').replace(/[^\d]/g,''),10); v = okYen(n)?-n:0; }
   let type = r.transaction_type || '支払い';
   // 個人間送金: 「〇〇さんから受け取る」は収入、「〇〇さんに送る」は支出
   if(/さんから受け取る\s*$/.test(String(r.merchant||''))){ v = Math.abs(v); type = '受け取った金額'; }
@@ -717,6 +772,7 @@ function all(){
 const counts = t => t.group==='main' || (t.group==='p2p' && S.settings.p2pIn!==false);
 /* 取り込み元の表示名。自分で名前を付けたカード・口座は「card_csv:三井住友カード」のように、名前を後ろに持つ */
 const srcLabel = s => { const m = /^(?:card|bank)_(?:csv|mail):(.+)$/.exec(String(s||'')); if(m) return m[1];
+  if(String(s) in Object.prototype) return String(s);
   return ({paypay_ocr:'PayPay',paypay_ocr_win:'PayPay',paypay_csv:'PayPay',ufj_csv:'三菱UFJ',ufj_mail:'三菱UFJ',manual:'手入力'}[s]||s); };
 const isBankSrc = src => /^(?:ufj|bank_)/.test(String(src||''));          // 銀行口座(入金もある)。カードは、支払いだけ
 const sum = (arr,f) => arr.reduce((a,t)=>a+(f(t)?t.value:0),0);
@@ -763,7 +819,7 @@ function render(){
   let {p,a} = route(); const txs = all(); let body='';
   if(p==='connect'){ handleConnectLink(); if(route().p==='connect') history.replaceState(null,'',location.pathname+'#/'); render(); return; }      // 接続リンクを開いたとき(開いたままの画面でも)
   if(p==='subs'){ p = 'sync'; try{ history.replaceState(null,'','#/sync'); }catch(_){} }       // サブスクは、設定の中に移した
-  if(p==='day') body = viewDay(txs,a);
+  if(p==='day') body = viewDay(txs, /^\d{4}-\d\d-\d\d$/.test(a||'') && parseDate(a) ? a : ymd(today));
   else if(p==='history') body = viewHistory(txs);
   else if(p==='stats') body = viewStats(txs,a||'month');
   else if(p==='sync') body = viewSync(txs);
@@ -856,10 +912,10 @@ function viewDay(txs,ds){
   const dt = txs.filter(t=>t.day===ds), d = new Date(ds+'T00:00:00');
   const {e,i,back} = dayParts(dt);
   return `
-  <div class="row" style="margin-bottom:14px;justify-content:flex-start"><button class="icon-btn" onclick="history.back()">${svg('left')}</button><h1 class="h1">${d.getMonth()+1}月${d.getDate()}日(${DOW[d.getDay()]})</h1></div>
+  <div class="row" style="margin-bottom:14px;justify-content:flex-start"><button class="icon-btn" data-act="back">${svg('left')}</button><h1 class="h1">${d.getMonth()+1}月${d.getDate()}日(${DOW[d.getDay()]})</h1></div>
   <div class="card"><div class="sub">この日の支出</div><div class="big exp">${yen(e)}</div>${i?`<div class="sub inc">収入 +${yen(i)}</div>`:''}${back?`<div class="sub inc">相殺で戻った分 +${yen(back)}</div>`:''}</div>
   <div class="card" style="padding:6px 20px">${dt.length?dt.map(t=>txRow(t)).join(''):'<div class="empty">この日の取引はありません</div>'}</div>
-  <button class="btn" data-act="add" data-day="${ds}">取引を追加</button>`;
+  <button class="btn" data-act="add" data-day="${esc(ds)}">取引を追加</button>`;
 }
 
 function histList(txs){
@@ -1136,7 +1192,8 @@ function gAmount(v){
   if(!t) return null;
   const neg = /^[-−△▲(]/.test(t) || /^\(.*\)$/.test(t);
   const d = t.replace(/[^0-9]/g,'');
-  return d ? (neg ? -parseInt(d,10) : parseInt(d,10)) : null;
+  const n = d ? parseInt(d,10) : null;
+  return n===null || !okYen(n) ? null : (neg ? -n : n);
 }
 function parseGenericCsv(rows){
   // 見出しの行を探す(上の数行の中で、「日付」の列と「金額」の列がそろっている行)
@@ -1309,7 +1366,7 @@ async function importCsvFiles(files){
   for(const f of files){
     let r = parseCsvFile(await f.arrayBuffer());
     if(r.generic){ const name = await askGenericName(f.name, r); r = name ? {records: makeGenericRecords(r, name)} : {error:'取り込みをやめました'}; }
-    if(r.error) errs.push(f.name+': '+r.error); else recs.push(...r.records);
+    if(r.error) errs.push(f.name+': '+r.error); else cleanList(r.records).forEach(x=>recs.push(x));
   }
   if(errs.length) toast(errs[0]+(errs.length>1?` ほか${errs.length-1}件`:''));
   if(!recs.length) return;
@@ -1679,7 +1736,7 @@ function viewSync(txs){
   const canFS = 'showOpenFilePicker' in window;
   const pending = S.overlay.added.length+Object.keys(S.overlay.edits).length+S.overlay.deleted.length;
   const weakBanner = (cloudInfo && cloudInfo.weakKey) ? `<div class="card" style="border-color:#c0392b"><b>合言葉が短すぎます</b><div class="sub" style="margin-top:6px">いまの合言葉は16文字未満です。推測されやすいので、Cloudflareの APP_KEY を、24文字ほどのランダムな文字に変えてください(アプリの「合言葉」も、同じものにします)。最初の画面の「合言葉を作る」で作れます(<a href="#/setup">確認用の画面</a>)。</div></div>` : '';
-  const relNotes = (RELEASE && RELEASE.id && RELEASE.notes && RELEASE.notes.length && S.meta.seenRelease!==RELEASE.id) ? `<div class="card"><b>${esc(RELEASE.title||'新しくなりました')}</b>
+  const relNotes = (RELEASE && RELEASE.id && Array.isArray(RELEASE.notes) && RELEASE.notes.length && S.meta.seenRelease!==RELEASE.id) ? `<div class="card"><b>${esc(RELEASE.title||'新しくなりました')}</b>
     <ul style="margin:8px 0 10px;padding-left:20px;line-height:1.8">${RELEASE.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul><button class="btn ghost sm" data-act="release-seen">閉じる</button></div>` : '';
   const updateBanner = workerOutdated() ? `<div class="card" style="border-color:var(--accent,#a77c3d)"><b>${workerRequired()?'データの置き場所の更新が必要です':'データの置き場所に、更新があります(任意)'}</b>
     <div class="sub" style="margin:6px 0 8px">${workerRequired()?'このままだと、一部の機能が使えません。':'新しい機能を使うには、'}Cloudflareのプログラムを入れ替えます(いまの版 ${cloudInfo.version||1} → 最新 ${workerLatest})。データは消えません。アプリ自体は、自動で最新になっています。</div>
@@ -1842,7 +1899,7 @@ function openOffsetPicker(id){
   const bg = document.createElement('div'); bg.className='sheet-bg';
   bg.innerHTML = `<div class="sheet"><div class="row" style="margin-bottom:10px"><h2 class="h1" style="font-size:20px">どの支払いと相殺しますか</h2><button class="icon-btn" data-x>✕</button></div>
     <div class="sub" style="margin-bottom:10px">「${esc(t.merchant)}」+${yen(t.value)}。相殺する支払いを、いくつでも選べます(金額が同じものが上に出ます)。</div>
-    <label class="field"><span>相殺する額(円)</span><input id="off-amt" inputmode="numeric" value="${(S.settings.offAmt||{})[id]!=null?(S.settings.offAmt||{})[id]:''}" placeholder="空欄: ${t.value.toLocaleString()}円(選んだ支払いの合計まで)"></label>
+    <label class="field"><span>相殺する額(円)</span><input id="off-amt" inputmode="numeric" value="${(S.settings.offAmt||{})[id]!=null?+(S.settings.offAmt||{})[id]||0:''}" placeholder="空欄: ${t.value.toLocaleString()}円(選んだ支払いの合計まで)"></label>
     <div id="off-sum" class="sub" style="margin:0 2px 10px"></div>
     <div style="max-height:44vh;overflow:auto">${cand.length?cand.map(x=>`<button class="tx" data-pick="${esc(x.id)}"><span class="chk" data-chk></span><div class="cat" style="background:${CATS[x.category]||CATS['その他']}">${esc(x.category[0])}</div><div class="m"><b>${esc(x.merchant)}</b><span class="sub">${x.day.replace(/-/g,'/')}</span></div><div class="amt">${yen(x.value)}</div></button>`).join(''):'<div class="sub">相殺できる支払いがありません。</div>'}</div>
     <button class="btn" style="margin-top:12px" data-ok>決定</button></div>`;
@@ -1937,7 +1994,7 @@ function openBudgetSheet(){
   const bg = document.createElement('div'); bg.className='sheet-bg';
   bg.innerHTML = `<div class="sheet"><div class="row" style="margin-bottom:14px"><h2 class="h1" style="font-size:20px">月の予算</h2><button class="icon-btn" data-x>✕</button></div>
     <div class="sub" style="margin-bottom:12px">カテゴリーごとの1か月の予算(円)です。空欄なら、予算なしになります。</div>
-    ${CAT_NAMES.map(c=>`<label class="field"><span>${esc(c)}</span><input data-b="${esc(c)}" inputmode="numeric" value="${bud[c]||''}" placeholder="例 30000"></label>`).join('')}
+    ${CAT_NAMES.map(c=>`<label class="field"><span>${esc(c)}</span><input data-b="${esc(c)}" inputmode="numeric" value="${+bud[c]||''}" placeholder="例 30000"></label>`).join('')}
     <button class="btn" data-save>保存</button></div>`;
   document.body.appendChild(bg);
   bg.addEventListener('click',ev=>{
@@ -1986,7 +2043,7 @@ function ingestJson(text,name){
   let data; try{ data=JSON.parse(text); }catch(e){ toast('JSONとして読めませんでした'); return false; }
   if(!Array.isArray(data)){ toast('transactions.json の形式が違います'); return false; }
   const n = new Date();
-  S.base = data.filter(t=>t&&t.id);
+  S.base = cleanList(data);
   S.meta.loadedAt = `${n.getMonth()+1}/${n.getDate()} ${pad(n.getHours())}:${pad(n.getMinutes())}`;
   S.meta.fileName = name; reconcileAdded(); persist(); render(); return true;
 }
@@ -2024,7 +2081,7 @@ async function ingestSecret(){
 async function fetchRelease(){
   try{
     const r = await (await fetch('release.json',{cache:'no-store'})).json();
-    RELEASE = r; if(typeof r.worker==='number') workerLatest = r.worker;
+    if(!plain(r)) return; RELEASE = r; if(typeof r.worker==='number') workerLatest = r.worker;
   }catch(e){
     try{ const t = await (await fetch('worker.js',{cache:'no-store'})).text(); const m = /const VERSION = (\d+)/.exec(t); if(m) workerLatest = +m[1]; }catch(e2){}
   }
@@ -2043,7 +2100,7 @@ async function checkWorkerVersion(){
 }
 const cloudInfoText = () => !cloudInfo ? '「状態を確認」を押してください' : cloudInfo.error ? '確認できませんでした: '+cloudInfo.error : `いまの保存先: ${cloudInfo.backend==='d1'?'Cloudflare(D1)':'Notion'} / D1につながっている: ${cloudInfo.d1?'はい':'いいえ'} / AIの自動判定: ${cloudInfo.ai?'使える':'なし'}${cloudInfo.rows==null?'':` / D1の取引: ${cloudInfo.rows}件`} / プログラムの版: ${cloudInfo.version||1}${workerLatest?(workerOutdated()?`(最新は ${workerLatest}。更新できます)`:'(最新です)'):''}`;
 const setMigStatus = (t) => { const el = document.getElementById('mig-status'); if(el) el.textContent = t; };
-async function loadCloudInfo(){ try{ const r = await cloudFetch('/api/info'); cloudInfo = await r.json(); if(!r.ok) cloudInfo = {error: cloudInfo.error||('エラー '+r.status)}; }catch(e){ cloudInfo = {error:'通信できません'}; } await fetchRelease(); setMigStatus(cloudInfoText()); if(blocked() || document.getElementById('blk-msg')) render(); }
+async function loadCloudInfo(){ try{ const r = await cloudFetch('/api/info'); cloudInfo = cleanInfo(await r.json()); if(!r.ok) cloudInfo = {error: cloudInfo.error||('エラー '+r.status)}; }catch(e){ cloudInfo = {error:'通信できません'}; } await fetchRelease(); setMigStatus(cloudInfoText()); if(blocked() || document.getElementById('blk-msg')) render(); }
 async function migrateToD1(){
   if(!confirm('Notionの取引を、Cloudflare(D1)にコピーします。よろしいですか?(Notionのデータは消えません)')) return;
   let cursor = null, total = 0;
@@ -2069,8 +2126,9 @@ async function loadCloud(manual){
     if(res.status===401){ if(manual) toast('合言葉が違います(設定タブで接続し直してください)'); return false; }
     if(!res.ok){ if(manual) toast('読み込みに失敗しました('+res.status+')'); return false; }
     const j = await res.json();
+    if(!Array.isArray(j) && !(plain(j) && Array.isArray(j.records))){ if(manual) toast('データの置き場所の返事が、正しくありません'); return false; }      // 形の違う返事で、手元の一覧を空にしない
     const legacy = Array.isArray(j);                       // 古い中継役(配列をそのまま返す)にも対応
-    recs = recs.concat(legacy ? j : (j.records||[])); serverTime = serverTime || (legacy ? new Date().toISOString() : j.server_time); cursor = legacy ? null : j.next; pages++;
+    recs = recs.concat(cleanList(legacy ? j : j.records)); serverTime = serverTime || (legacy ? new Date().toISOString() : j.server_time); cursor = legacy || typeof j.next!=='string' ? null : j.next; pages++;
   }while(cursor && pages<20);
   let changed;
   if(needFull){ changed = JSON.stringify(S.base)!==JSON.stringify(recs); S.base = recs; S.lastFull = Date.now(); }
@@ -2080,7 +2138,7 @@ async function loadCloud(manual){
     recs.forEach(r=>{ if(r.deleted){ if(m.delete(r.id)) changed = true; } else { if(JSON.stringify(m.get(r.id))!==JSON.stringify(r)) changed = true; m.set(r.id,r); } });
     S.base = [...m.values()];
   }
-  S.cursor = new Date(Date.parse(serverTime)-5*60*1000).toISOString();   // Notionの更新時刻は分単位なので、5分さかのぼって取りこぼしを防ぐ
+  S.cursor = new Date((Date.parse(serverTime)||Date.now())-5*60*1000).toISOString();   // Notionの更新時刻は分単位なので、5分さかのぼって取りこぼしを防ぐ
   const n = new Date();
   S.meta.loadedAt = `${n.getMonth()+1}/${n.getDate()} ${pad(n.getHours())}:${pad(n.getMinutes())}`;
   S.meta.fileName = 'クラウド'; S.meta.linked = true;
@@ -2092,7 +2150,8 @@ let settingsDirty = false, settingsTimer = null;
 const settingsPayload = () => ({learned:S.learned, subIgnore:S.settings.subIgnore||[], subGone:S.settings.subGone||[], subDefs:S.settings.subDefs||[], subCyc:S.settings.subCyc||{}, cardPayExclude:S.settings.cardPayExclude===true, cardPayKw:S.settings.cardPayKw||DEFAULT_CARDPAY, p2pIn:S.settings.p2pIn!==false, transfer:S.settings.transfer!==false, budgets:S.settings.budgets||{}, theme:S.settings.theme||'#C3C3C0', cats:S.settings.cats||[], rules:S.settings.rules||[], fallbackCat:S.settings.fallbackCat||'食費', ufjIncomeKw:S.settings.ufjIncomeKw||[], ufjP2pKw:S.settings.ufjP2pKw||[], ufjIncomeOnly:S.settings.ufjIncomeOnly!==false, offsets:S.settings.offsets||{}, offAmt:S.settings.offAmt||{}, alloc:S.settings.alloc||{}, allowKw:allowKws(), ver:S.settings.ver||0});
 function markSettings(){ if(!cloud()) return; settingsDirty = true; S.meta.dirty = true; persist(); clearTimeout(settingsTimer); settingsTimer = setTimeout(pushSettings,1500); }
 function applyServerSettings(o){
-  if(!o || typeof o!=='object') return;
+  if(!plain(o)) return;
+  o = cleanSettings(o);
   const before = JSON.stringify(settingsPayload());
   if(o.learned) S.learned = {...S.learned,...o.learned};
   Object.keys(S.learned).forEach(k=>{ if(S.learned[k]==null) delete S.learned[k]; });     // 取り消し済みの学習を片づける
@@ -2477,6 +2536,7 @@ document.addEventListener('click',ev=>{
   else if(act==='tap-copy-url'||act==='tap-copy-key'){ (async()=>{ let v = ''; if(act==='tap-copy-url') v = (S.cloud&&S.cloud.url||'').replace(/\/+$/,''); else if(S.cloud){ if(!cloudInfo||cloudInfo.error) await loadCloudInfo(); try{ v = await ingestSecret(); }catch(e){ return toast('通信できないため、鍵を作れませんでした。もう一度押してください'); } } if(!v) return toast('クラウドに接続していません'); try{ await navigator.clipboard.writeText(v); toast('コピーしました'); }catch(e){ toast('コピーできませんでした'); } })(); }
   else if(act==='copy-connect-link'){ const j = JSON.stringify({url:S.cloud.url.replace(/\/+$/,''),key:S.cloud.key}); const b = btoa(unescape(encodeURIComponent(j))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); const link = location.origin+location.pathname+'#/connect/'+b; try{ navigator.clipboard.writeText(link).then(()=>toast('コピーしました。ほかの端末で開いてください')); }catch(e){ toast('コピーできませんでした'); } }
   else if(act==='mail-copy-script'){ (async()=>{ try{ if(!cloudInfo||cloudInfo.error) await loadCloudInfo(); const r = await fetch('mail.gs',{cache:'no-store'}); if(!r.ok) throw new Error('mail.gs '+r.status); const t = await r.text(); await navigator.clipboard.writeText(t.replace('__WORKER_URL__',S.cloud.url.replace(/\/+$/,'')).replace('__APP_KEY__',await ingestSecret())); toast('コピーしました。Apps Scriptに貼り付けてください'); }catch(e){ toast('コピーできませんでした。もう一度押してください'); } })(); }
+  else if(act==='back') history.back();
   else if(act==='release-seen'){ S.meta.seenRelease = RELEASE && RELEASE.id; persist(); render(); }
   else if(act==='cloud-info') loadCloudInfo();
   else if(act==='cloud-migrate') migrateToD1();
@@ -2520,6 +2580,7 @@ try{ window.matchMedia('(min-width:960px)').addEventListener('change',()=>render
 window.addEventListener('hashchange',()=>{ S.sel={on:false,ids:[]}; render(); window.scrollTo(0,0); });
 
 /* ========= 起動 ========= */
+if(window.top!==window.self){ app.textContent = '安全のため、ほかのページの中では開けません'; throw new Error('framed'); }      // 見えない枠に入れて、知らないうちに押させる手口への備え
 restore();
 settingsDirty = !!S.meta.dirty;          // 前回、送れなかった設定があれば、送り直す
 /* 設定の移行(1・2): 以前は、作者個人の言葉を、初期値として足していた。いまは、個人の言葉は持たない(保存済みの設定は、そのまま残る) */

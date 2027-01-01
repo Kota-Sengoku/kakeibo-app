@@ -38,11 +38,20 @@ const CORS = {
   "Access-Control-Expose-Headers": "X-Server-Time",
 };
 
+// 返事を、ページとして開かれたり、別の種類のファイルとして読まれたりしないようにする
+const SAFE_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+  "Referrer-Policy": "no-referrer",
+};
+
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...CORS },
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...SAFE_HEADERS, ...CORS },
   });
+// 利用者に見せてよい案内。これ以外のエラーは、中身を見せずに、決まった文だけを返す
+class UserError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 
 /* 定数時間比較(合言葉の文字数や一致箇所を、応答時間から推測されないように) */
 function safeEqual(a, b) {
@@ -65,24 +74,48 @@ const INGEST_PATHS = ["/api/ingest", "/api/mail"];
 const MAX_BODY = 1000000;       // 1回に受け取る大きさ(約1MB)。これを超えるものは断る
 async function readJson(request) {
   const len = Number(request.headers.get("Content-Length") || 0);
-  if (len > MAX_BODY) throw new Error("送られたデータが大きすぎます");
-  const text = await request.text();
-  if (text.length > MAX_BODY) throw new Error("送られたデータが大きすぎます");
-  return JSON.parse(text || "null");
+  if (len > MAX_BODY) throw new UserError("送られたデータが大きすぎます", 413);
+  if (!request.body) return null;
+  // 大きさを隠して送られても、上限を超えたところで、受け取りをやめる(文字数ではなく、実際の大きさで数える)
+  const reader = request.body.getReader(), dec = new TextDecoder();
+  let size = 0, text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) { reader.cancel().catch(() => {}); throw new UserError("送られたデータが大きすぎます", 413); }
+    text += dec.decode(value, { stream: true });
+  }
+  return JSON.parse(text + dec.decode() || "null");
 }
 // 文字が、極端に長いものを、切り詰める(データベースを、巨大な文字で埋められないように)
 const CLAMP = { id: 200, merchant: 300, raw: 6000, default: 500 };
+// 保存するのは、決まった項目だけ(知らない項目を何千個も付けて、データベースを埋められないように)
+const REC_FIELDS = ["id", "date", "captured_at", "amount", "amount_value", "merchant", "transaction_type", "category", "status", "source", "raw"];
+const MAX_AMOUNT = 1e10;        // これを超える金額(100億円)は、間違いか、いたずら
+const okAmount = (v) => typeof v === "number" && Math.abs(v) <= MAX_AMOUNT;
 function clampRec(r) {
   const o = {};
-  for (const [k, v] of Object.entries(r || {})) {
-    if (typeof v === "string") o[k] = v.slice(0, CLAMP[k] || CLAMP.default);
+  for (const k of REC_FIELDS) {
+    if (!r || typeof r !== "object" || !Object.prototype.hasOwnProperty.call(r, k)) continue;
+    const v = r[k];
+    if (k === "amount_value") { if (v === null || okAmount(v)) o[k] = v; }
+    else if (typeof v === "string") o[k] = v.slice(0, CLAMP[k] || CLAMP.default);
     else if (typeof v === "number" || typeof v === "boolean" || v === null) o[k] = v;
   }
   return o;
 }
 // 合言葉を間違えた回数を、IPごとに数える。短い時間に何度も間違えたら、一時的に断る(総当たりへの備え)
 const RL_MAX = 20, RL_WINDOW = 10 * 60 * 1000;
-async function rlKey(request) { return "rl:" + (request.headers.get("CF-Connecting-IP") || "unknown"); }
+// IPv6は、1つの回線が、下の半分を自由に変えられるので、上の半分(/64)で数える
+function ipGroup(ip) {
+  const s = String(ip || "unknown").toLowerCase().slice(0, 64);
+  if (!s.includes(":") || /^::ffff:[\d.]+$/.test(s)) return s;
+  const [a, b] = s.split("::"), head = a ? a.split(":") : [], tail = b ? b.split(":") : [];
+  const full = b === undefined ? head : [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail];
+  return full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+async function rlKey(request) { return "rl:" + ipGroup(request.headers.get("CF-Connecting-IP")); }
 async function rlBlocked(env, key) {
   if (!env.DB) return false;
   try {
@@ -96,27 +129,27 @@ async function rlFail(env, key) {
   if (!env.DB) return;
   try {
     await ensureSchema(env);
-    const r = await env.DB.prepare("SELECT v FROM kv WHERE k = ?").bind(key).first();
-    let o = { n: 0, t: Date.now() };
-    if (r) { try { const p = JSON.parse(r.v); if (Date.now() - p.t < RL_WINDOW) o = p; } catch (e) { /* 壊れていたら、数え直す */ } }
-    o.n += 1;
-    await env.DB.prepare("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(key, JSON.stringify(o)).run();
-    if (o.n === 1) await env.DB.prepare("DELETE FROM kv WHERE k LIKE 'rl:%' AND CAST(json_extract(v, '$.t') AS INTEGER) < ?").bind(Date.now() - RL_WINDOW).run();      // 期限が切れた記録は、消す
+    const now = Date.now();
+    // 読む・足す・書くを、1つの文でする(同時に何十回も試されても、数え落とさない)
+    const r = await env.DB.prepare("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = CASE WHEN json_extract(v, '$.t') > ? THEN json_set(v, '$.n', json_extract(v, '$.n') + 1) ELSE excluded.v END RETURNING v")
+      .bind(key, JSON.stringify({ n: 1, t: now }), now - RL_WINDOW).first();
+    if (r && JSON.parse(r.v).n === 1) await env.DB.prepare("DELETE FROM kv WHERE k LIKE 'rl:%' AND CAST(json_extract(v, '$.t') AS INTEGER) < ?").bind(Date.now() - RL_WINDOW).run();      // 期限が切れた記録は、消す
   } catch (e) { /* 数えられなくても、断るだけは続ける */ }
 }
 
 // 書き込み専用の鍵で、データベースを埋められないように、1時間あたりの件数に上限をつける(ふだんの使い方より、十分に大きい値)
-const INGEST_PER_HOUR = 1000;
+const INGEST_PER_HOUR = 1000, INGEST_PER_DAY = 3000;
 async function ingestOverQuota(env) {
   if (!env.DB) return false;
   try {
     await ensureSchema(env);
-    const key = "ing:" + new Date().toISOString().slice(0, 13);
-    const r = await env.DB.prepare("SELECT v FROM kv WHERE k = ?").bind(key).first();
-    const n = (r ? Number(r.v) || 0 : 0) + 1;
-    if (n > INGEST_PER_HOUR) return true;
-    await env.DB.prepare("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(key, String(n)).run();
-    if (n === 1) await env.DB.prepare("DELETE FROM kv WHERE k LIKE 'ing:%' AND k < ?").bind(key).run();      // 古い時間の数は、消す
+    const iso = new Date().toISOString(), hour = "ing:" + iso.slice(0, 13), day = "ingd:" + iso.slice(0, 10);
+    const cur = await env.DB.prepare("SELECT k, v FROM kv WHERE k IN (?, ?)").bind(hour, day).all();
+    for (const x of cur.results || []) if (Number(x.v) >= (x.k === hour ? INGEST_PER_HOUR : INGEST_PER_DAY)) return true;      // 上限のあとは、数えるための書き込みもしない
+    const up = (k) => env.DB.prepare("INSERT INTO kv (k, v) VALUES (?, '1') ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT) RETURNING v").bind(k).first();
+    const h = Number((await up(hour)).v), d = Number((await up(day)).v);
+    if (h === 1) await env.DB.prepare("DELETE FROM kv WHERE (k LIKE 'ing:%' AND k < ?) OR (k LIKE 'ingd:%' AND k < ?)").bind(hour, day).run();      // 古い数は、消す
+    if (h > INGEST_PER_HOUR || d > INGEST_PER_DAY) return true;
   } catch (e) { /* 数えられなくても、取り込み自体は止めない */ }
   return false;
 }
@@ -138,7 +171,7 @@ async function notion(env, method, path, body) {
     await new Promise((r) => setTimeout(r, wait * 1000));
   }
   const data = await res.json();
-  if (!res.ok) throw new Error(`Notion ${res.status}: ${data.message || JSON.stringify(data)}`);
+  if (!res.ok) throw new UserError(`Notion ${res.status}: ${data.message || ""}`, 502);
   return data;
 }
 
@@ -286,15 +319,23 @@ async function listPageNotion(env, { since, cursor }) {
 // カテゴリーの学習結果は端末ごとの追加分を合わせる(同じ店名は送ってきた側を優先)。それ以外は送ってきた内容に置き換える。
 // __proto__ / constructor / prototype は、設定の名前として使わせない(入れ子の中も)
 function cleanKeys(v, depth = 0) {
-  if (!v || typeof v !== "object" || depth > 6) return v;
+  if (!v || typeof v !== "object") return v;
+  if (depth > 6) return null;      // 深すぎるところは、調べずに通さず、捨てる
   if (Array.isArray(v)) return v.map((x) => cleanKeys(x, depth + 1));
   const o = {};
   for (const [k, x] of Object.entries(v)) { if (k === "__proto__" || k === "constructor" || k === "prototype") continue; o[k] = cleanKeys(x, depth + 1); }
   return o;
 }
+const MAX_SETTINGS = 900000;     // D1の1行は、2MBまで。何度も足されて、読み書きできなくなる前に断る
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+function settingsText(merged) {
+  const s = JSON.stringify(merged);
+  if (new TextEncoder().encode(s).length > MAX_SETTINGS) throw new UserError("設定が大きすぎるため、保存できません", 413);
+  return s;
+}
 function mergeSettings(current, incoming) {
   current = cleanKeys(current || {}); incoming = cleanKeys(incoming || {});
-  const merged = { ...current, ...incoming, learned: { ...(current.learned || {}), ...(incoming.learned || {}) } };
+  const merged = { ...current, ...incoming, learned: { ...(isObj(current.learned) ? current.learned : {}), ...(isObj(incoming.learned) ? incoming.learned : {}) } };
   for (const k of Object.keys(merged.learned)) if (merged.learned[k] === null) delete merged.learned[k];   // null は「この学習を取り消す」の合図
   return merged;
 }
@@ -383,7 +424,7 @@ async function applyOverlayNotion(env, o) {
 const MAX_IMPORT = 40;   // 確認1回 + 作成40回 = 41回。無料枠の「外部通信は1リクエストあたり50回まで」に収まる
 
 async function importRecordsNotion(env, list) {
-  if (!Array.isArray(list) || list.length > MAX_IMPORT) throw new Error(`1回に送れるのは${MAX_IMPORT}件までです`);
+  if (!Array.isArray(list) || list.length > MAX_IMPORT) throw new UserError(`1回に送れるのは${MAX_IMPORT}件までです`);
   let added = 0, skipped = 0;
   const ids = list.map((r) => r.id).filter(Boolean).map(String);
   const existing = new Set();
@@ -412,7 +453,7 @@ async function importRecordsNotion(env, list) {
 // D1がつながっていて、Notionの設定がなければ、自動でD1を使う(新しく使う人は、BACKENDの設定が要らない)。
 // Notionの設定が残っている場合は、BACKEND=d1 にするまで、Notionのまま
 const useD1 = (env) => !!env.DB && (String(env.BACKEND || "").toLowerCase() === "d1" || (!env.NOTION_TOKEN && !env.DATABASE_ID));
-const VERSION = 5;               // Workerの版。アプリが、最新の版と比べて、更新の案内を出す(機能を足したら、1つ上げる)
+const VERSION = 6;               // Workerの版。アプリが、最新の版と比べて、更新の案内を出す(機能を足したら、1つ上げる)
 const D1_LIMIT = 4000;          // 1回に返す件数
 const D1_ROWS_PER_STMT = 20;     // D1は、1つの文に付けられる値が100個まで。1行に4つなので、20行ずつ
 const MAX_IMPORT_D1 = 200;       // 1回に送れる件数(20行ずつ × 10文)
@@ -467,20 +508,25 @@ async function insertTx(env, rows, upsert) {
 }
 
 async function importRecordsD1(env, list) {
-  if (!Array.isArray(list) || list.length > MAX_IMPORT_D1) throw new Error(`1回に送れるのは${MAX_IMPORT_D1}件までです`);
+  if (!Array.isArray(list) || list.length > MAX_IMPORT_D1) throw new UserError(`1回に送れるのは${MAX_IMPORT_D1}件までです`);
   await ensureSchema(env);
   const now = new Date().toISOString(), seen = new Set(), rows = [];
   for (const r of list) {
     if (!r || !r.id || seen.has(String(r.id))) continue;
     seen.add(String(r.id));
     const { id, ...rest } = clampRec(r);
+    if (!id) continue;
     rows.push({ id: String(id), data: JSON.stringify(rest), updated_at: now, deleted: 0 });
   }
   const added = await insertTx(env, rows, false);
   return { added, skipped: list.length - added };
 }
 
+const MAX_OPS = 20000;           // 1回に受け取る、編集・削除・追加の合計
 async function applyOverlayD1(env, o) {
+  const list = (v) => (Array.isArray(v) ? v : []);
+  o = { edits: isObj(o.edits) ? o.edits : {}, deleted: list(o.deleted), added: list(o.added) };
+  if (Object.keys(o.edits).length + o.deleted.length + o.added.length > MAX_OPS) throw new UserError("1回に送る編集が多すぎます", 413);
   await ensureSchema(env);
   const now = new Date().toISOString(), stmts = [], kinds = [];
   for (const [id, fields] of Object.entries(o.edits || {})) {
@@ -504,6 +550,7 @@ async function applyOverlayD1(env, o) {
   for (const r of o.added || []) {
     if (!r || !r.id) continue;
     const { id, ...rest } = clampRec(r);
+    if (!id) continue;
     rows.push({ id: String(id), data: JSON.stringify(rest), updated_at: now, deleted: 0 });
   }
   out.added = await insertTx(env, rows, false);
@@ -517,8 +564,8 @@ async function getSettingsD1(env) {
 }
 
 async function saveSettingsD1(env, incoming) {
-  const merged = mergeSettings(await getSettingsD1(env), incoming);
-  await env.DB.prepare("INSERT INTO kv (k, v) VALUES ('settings', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(merged)).run();
+  const merged = mergeSettings(await getSettingsD1(env), incoming), v = settingsText(merged);
+  await env.DB.prepare("INSERT INTO kv (k, v) VALUES ('settings', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(v).run();
   return merged;
 }
 
@@ -527,33 +574,36 @@ async function sha16(s) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(buf)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-async function ingestD1(env, body) {
+async function ingestD1(env, body, scoped) {
   const b = body || {};
-  const raw = String(b.raw || "").trim();
-  if (!raw) throw new Error("raw(読み取った文字)が空です");
-  const norm = raw.replace(/\s*\n\s*/g, " / ");           // 改行は「 / 」でつなぐ(アプリは、この形で読む)
-  const src = String(b.source || "paypay_ocr");
-  let merchant = String(b.merchant || "").trim();
+  // 先に、長さを切ってから調べる(長い文を送って、文字の検索を、何分も続けさせられないように)
+  const raw = String(b.raw || "").slice(0, CLAMP.raw).trim();
+  if (!raw) throw new UserError("raw(読み取った文字)が空です");
+  const norm = raw.split(/[\r\n]+/).map((x) => x.trim()).filter(Boolean).join(" / ");           // 改行は「 / 」でつなぐ(アプリは、この形で読む)
+  // 書き込み専用の鍵では、取り込み元とIDを、好きに名乗れない(本物の取引のIDを先に取って、あとから来る本物を隠せないように)
+  const src = scoped && !/^paypay_ocr(?:_win)?$/.test(String(b.source)) ? "paypay_ocr" : String(b.source || "paypay_ocr").slice(0, 100);
+  let merchant = String(b.merchant || "").slice(0, CLAMP.merchant).trim();
   if (!merchant || isNoise(merchant)) merchant = pickMerchant(norm) || merchant;
   const dm = norm.match(/\d{4}年\d{1,2}月\d{1,2}日\s*\d{1,2}時\d{1,2}分/);
-  const date = String(b.date || "") || (dm ? dm[0].replace(/\s+/g, "") : "");
+  const date = String(b.date || "").slice(0, 100) || (dm ? dm[0].replace(/\s+/g, "") : "");
   // カンマは「，」「.」「、」などに化けることがある(「1.120円」を120円と読まないように)
   const am = norm.match(/[0-9]{1,3}(?: ?[,，.．､、] ?[0-9]{3})+円|[0-9]+円/);
-  const amount = String(b.amount || "") || (am ? am[0].replace(/ ?[,，.．､、] ?/g, ",") : "");
+  const amount = String(b.amount || "").slice(0, 100) || (am ? am[0].replace(/ ?[,，.．､、] ?/g, ",") : "");
   const mag = amountToInt(amount);
   let value = typeof b.amount_value === "number" ? b.amount_value : (mag === null ? null : -mag);
-  let type = String(b.transaction_type || "支払い");
+  if (value !== null && !okAmount(value)) value = null;
+  let type = String(b.transaction_type || "支払い").slice(0, 100);
   if (value !== null) {
     if (/さんから受け取る\s*$/.test(merchant) || (/受け取り完了/.test(norm) && value < 0 && !/さんに送る\s*$/.test(merchant))) { value = Math.abs(value); type = "受け取った金額"; }
     else if (/さんに送る\s*$/.test(merchant)) { value = -Math.abs(value); type = "送った金額"; }
   }
   const done = /支払い完了|受け取り完了|送金完了|送りました/.test(norm) || (value !== null && /^paypay_ocr/.test(src) && ocrComplete(norm, merchant));
   // 時刻が送られてこないときは、日本時間のいま(世界標準時のままだと、朝9時までの取引が、前の日になる)
-  const capturedAt = String(b.captured_at || new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 19).replace("T", " "));
+  const capturedAt = String(b.captured_at || "").slice(0, 100) || String(new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 19).replace("T", " "));
   const rec = {
-    id: String(b.id || "ocr_" + (await sha16(norm + "|" + capturedAt))),
+    id: scoped ? "ocr_" + (await sha16(b.id ? "id|" + b.id : norm + "|" + capturedAt)) : String(b.id || "ocr_" + (await sha16(norm + "|" + capturedAt))).slice(0, CLAMP.id),
     date, captured_at: capturedAt, amount, amount_value: value, merchant,
-    transaction_type: type, status: String(b.status || (done ? "confirmed" : "needs_review")), source: src, raw: norm,
+    transaction_type: type, status: ["confirmed", "needs_review"].includes(b.status) ? b.status : done ? "confirmed" : "needs_review", source: src, raw: norm,
   };
   const res = await importRecordsD1(env, [rec]);
   return { ok: true, id: rec.id, merchant, amount, status: rec.status, added: res.added };
@@ -581,15 +631,31 @@ const MAIL_GENERIC = {
 const labelRe = (labels, tail) => new RegExp("(?:" + labels.join("|") + ")[\\s]*[】\\]:：]?\\s*" + tail);
 const pad2 = (n) => ("0" + n).slice(-2);
 
+// 差出人の、本当のアドレスのドメイン(「"vpass.ne.jp" <a@evil.example>」の、名前の欄は見ない)
+function senderDomain(from) {
+  const f = String(from || "").toLowerCase(), i = f.lastIndexOf("<");
+  const addr = i >= 0 ? f.slice(i + 1).split(">")[0] : f;
+  return addr.slice(addr.lastIndexOf("@") + 1).trim();
+}
+const ofDomain = (domain, dom) => (dom.includes(".") ? domain === dom || domain.endsWith("." + dom) : domain.includes(dom));
+// 名前の欄などに、カード会社のアドレスを書いてあるのに、本当のアドレスが違うもの
+function spoofed(from) {
+  const domain = senderDomain(from), f = String(from || "").toLowerCase().replace(/[\s_]+/g, "."), known = ["jcbdebit.bk.mufg.jp", ...CARD_SENDERS.map((x) => x[0]).filter((x) => x.includes("."))];
+  if (known.some((d) => ofDomain(domain, d))) return false;
+  return known.some((d) => { const i = f.indexOf(d); return i >= 0 && !/[a-z0-9-]/.test(f[i - 1] || " "); });
+}
 function cardNameOf(from) {
-  const f = String(from || "").toLowerCase();
-  for (const [dom, name] of CARD_SENDERS) if (f.includes(dom)) return name;
+  const f = String(from || "").toLowerCase(), domain = senderDomain(from);
+  for (const [dom, name] of CARD_SENDERS) if (ofDomain(domain, dom)) return name;
   const disp = String(from || "").replace(/<[^>]*>/g, "").replace(/["']/g, "").trim();
   if (disp) return disp.slice(0, 20).replace(/[,\n<>"'&`]/g, " ").trim() || "カード";      // 画面に出る名前なので、記号は除く
   const m = f.match(/@([a-z0-9.-]+)/);
   return m ? m[1] : "カード";
 }
 
+// 続いた空白・改行を、1つにする(空白が何万個も続く文で、検索が終わらなくならないように)
+const squeeze = (s) => s.replace(/\r/g, "").replace(/\s+/g, (m) => (m.includes("\n") ? "\n" : " "));
+const MAX_MAIL = 20000;
 /* 三菱UFJ-JCBデビット(【ご利用日時】の形式) */
 function parseUfjMail(body, id) {
   const text = body.replace(/\s+/g, " ");
@@ -607,7 +673,7 @@ function parseUfjMail(body, id) {
 
 /* ほかのカード・銀行(見出しの言葉で、日時・金額・利用先を探す) */
 function parseCardMail(rawBody, id, name) {
-  const body = String(rawBody || "").replace(/\r/g, "").normalize("NFKC");
+  const body = squeeze(String(rawBody || "").normalize("NFKC"));
   const flat = body.replace(/\s+/g, " ");
   const dateRe = labelRe(MAIL_GENERIC.date, "(\\d{4})[\\/\\-年.](\\d{1,2})[\\/\\-月.](\\d{1,2})日?\\s*(?:\\(.\\))?\\s*(?:(\\d{1,2})[:時](\\d{2}))?");
   const amountRe = labelRe(MAIL_GENERIC.amount, "(?:JPY|[¥￥])?\\s*([\\d,]+)\\s*(?:円|JPY|日本円)?");
@@ -629,13 +695,14 @@ function parseCardMail(rawBody, id, name) {
 }
 
 async function mailD1(env, b) {
-  const body = String((b && b.body) || ""), from = String((b && b.from) || ""), subject = String((b && b.subject) || "");
-  const id = String((b && b.id) || "") || (await sha16(from + "|" + subject + "|" + body.slice(0, 500)));
+  const body = String((b && b.body) || "").slice(0, MAX_MAIL), from = String((b && b.from) || "").slice(0, 300), subject = String((b && b.subject) || "").slice(0, 500);
+  const id = String((b && b.id) || "").slice(0, 100) || (await sha16(from + "|" + subject + "|" + body.slice(0, 500)));
   if (!body.trim()) return { ok: true, status: "ignored", reason: "本文が空です" };
+  if (spoofed(from)) return { ok: true, status: "ignored", reason: "差出人の名前と、本当のアドレスが違うため、取り込みませんでした" };
   let rec = null;
   if (/jcbdebit\.bk\.mufg\.jp/i.test(from) || /【ご利用日時/.test(body)) rec = parseUfjMail(body, id);
   else if (/ご利用|利用のお知らせ|デビット|ｖｉｓａ|visa|カード利用|決済|お取引|承認/i.test(subject + body.slice(0, 200))) rec = parseCardMail(body, id, cardNameOf(from));
-  if (!rec) return { ok: true, status: "ignored", reason: "取引のお知らせとして読めませんでした" };
+  if (!rec || !okAmount(rec.amount_value)) return { ok: true, status: "ignored", reason: "取引のお知らせとして読めませんでした" };
   if (b && b.dry) return { ok: true, status: "dry", record: rec };      // 動作確認用: 読み取り結果だけ返して、保存しない
   const res = await importRecordsD1(env, [rec]);
   return { ok: true, status: res.added ? "added" : "duplicate", id: rec.id, source: rec.source, merchant: rec.merchant, amount: rec.amount };
@@ -643,8 +710,8 @@ async function mailD1(env, b) {
 
 /* Notion の全データを D1 にコピーする。何度やっても同じ結果(同じIDは上書き)。1回に最大 20ページ(2,000件)まで */
 async function migrateFromNotion(env, cursor) {
-  if (!env.DB) throw new Error("D1(変数名 DB)が、Workerにつながっていません");
-  if (!env.NOTION_TOKEN || !env.DATABASE_ID) throw new Error("NOTION_TOKEN と DATABASE_ID が必要です");
+  if (!env.DB) throw new UserError("D1(変数名 DB)が、Workerにつながっていません");
+  if (!env.NOTION_TOKEN || !env.DATABASE_ID) throw new UserError("NOTION_TOKEN と DATABASE_ID が必要です");
   await ensureSchema(env);
   let next = cursor || null, pages = 0, copied = 0, settings = false;
   const now = new Date().toISOString();
@@ -673,7 +740,7 @@ async function migrateFromNotion(env, cursor) {
 async function infoD1(env) {
   const out = { weakKey: String(env.APP_KEY || "").length < 16, version: VERSION, backend: useD1(env) ? "d1" : "notion", d1: !!env.DB, ai: !!env.AI, notion: !!(env.NOTION_TOKEN && env.DATABASE_ID), rows: null };
   if (env.DB) {
-    try { await ensureSchema(env); const r = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(deleted) AS d FROM tx").first(); out.rows = (r && r.n) || 0; out.deleted = (r && r.d) || 0; } catch (e) { out.error = String(e.message || e); }
+    try { await ensureSchema(env); const r = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(deleted) AS d FROM tx").first(); out.rows = (r && r.n) || 0; out.deleted = (r && r.d) || 0; } catch (e) { console.error(e); out.error = "データベース(D1)を読めませんでした"; }
   }
   return out;
 }
@@ -740,7 +807,7 @@ const importRecords = (env, a) => (useD1(env) ? importRecordsD1(env, a) : import
 
 export default {
   async fetch(request, env) {
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...SAFE_HEADERS, ...CORS } });
     const url = new URL(request.url);
     url.pathname = url.pathname.replace(/\/{2,}/g, "/");      // ショートカットのアドレスの最後に / が付いていて、// になっても動かす
     if (!env.APP_KEY) return json({ error: "設定が不足しています: 合言葉(APP_KEY)が、まだ入っていません。Variables and secrets で、APP_KEY を追加して、Deployしてください" }, 500);
@@ -752,7 +819,8 @@ export default {
     // 背面タップ・メール用の鍵は、取り込み用の2つの入口だけで使える
     let scoped = false;
     if (!authed && request.method === "POST" && INGEST_PATHS.includes(url.pathname)) { authed = safeEqual(presented, await ingestKey(env)); scoped = authed; }
-    if (scoped && await ingestOverQuota(env)) return json({ error: "取り込みが多すぎます。しばらく待ってください(書き込み専用の鍵は、1時間に1,000件までです)" }, 429);
+    if (!presented) return json({ error: "unauthorized" }, 401);      // 合言葉なしで来ただけのものは、数えない(数えるための書き込みで、無料枠を使い切られないように)
+    if (scoped && await ingestOverQuota(env)) return json({ error: "取り込みが多すぎます。しばらく待ってください(書き込み専用の鍵は、1時間に1,000件、1日に3,000件までです)" }, 429);
     if (!authed) { await rlFail(env, rl); return json({ error: "unauthorized" }, 401); }
     try {
       if (request.method === "GET" && url.pathname === "/api/transactions") {
@@ -762,7 +830,11 @@ export default {
         return res;
       }
       if (request.method === "GET" && url.pathname === "/api/settings") return json(await getSettings(env));
-      if (request.method === "POST" && url.pathname === "/api/settings") return json(await saveSettings(env, await readJson(request)));
+      if (request.method === "POST" && url.pathname === "/api/settings") {
+        const b = await readJson(request);
+        if (!isObj(b)) throw new UserError("送られたデータの形が正しくありません");
+        return json(await saveSettings(env, b));
+      }
       if (request.method === "POST" && url.pathname === "/api/apply") return json({ ok: true, ...(await applyOverlay(env, await readJson(request))) });
       if (request.method === "POST" && url.pathname === "/api/import") return json({ ok: true, ...(await importRecords(env, await readJson(request))) });
       if (request.method === "POST" && url.pathname === "/api/classify") {
@@ -777,13 +849,15 @@ export default {
       }
       if (request.method === "POST" && url.pathname === "/api/ingest") {
         if (!useD1(env)) return json({ error: "/api/ingest は、D1(BACKEND=d1)のときに使えます" }, 400);
-        return json(await ingestD1(env, await readJson(request)));
+        return json(await ingestD1(env, await readJson(request), scoped));
       }
       return json({ error: "not found" }, 404);
     } catch (e) {
       // 想定している案内(日本語で書いたもの)は、そのまま返す。想定外の内部エラー(型の間違い・JSONの崩れなど)は、中身を見せない
       if (e instanceof TypeError || e instanceof SyntaxError || e instanceof RangeError || e instanceof ReferenceError) return json({ error: "送られたデータの形が正しくありません" }, 400);
-      return json({ error: String(e.message || e) }, 500);
+      if (e instanceof UserError) return json({ error: e.message }, e.status);
+      console.error(e);      // 詳しい内容は、自分のCloudflareのログだけに残す
+      return json({ error: "中継役の中で、エラーが起きました。しばらく待ってから、やり直してください" }, 500);
     }
   },
 };

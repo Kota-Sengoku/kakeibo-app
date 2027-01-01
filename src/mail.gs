@@ -80,6 +80,25 @@ function kakeiboSaveDone_(props, ids) {
   props.setProperty(KAKEIBO_DONE_KEY, JSON.stringify(keep));
 }
 
+/**
+ * 差出人が、本物かどうか。Gmailの検索(from:)は、名前の欄に「vpass.ne.jp」と書いてあるだけのメールも拾うので、
+ * 本当のアドレスのドメインを確かめる。Gmailが「なりすまし(dmarc=fail)」と判定したものも、取り込まない。
+ */
+function kakeiboGenuine_(m) {
+  const from = String(m.getFrom() || '').toLowerCase(), i = from.lastIndexOf('<');
+  const addr = (i >= 0 ? from.slice(i + 1).split('>')[0] : from).trim(), domain = addr.slice(addr.lastIndexOf('@') + 1);
+  const known = KAKEIBO_SENDERS.some(function (x) {
+    const s = String(x).toLowerCase().trim();
+    if (s.indexOf('@') > 0) return addr === s;
+    const d = s.replace(/^@/, '');
+    return d.indexOf('.') >= 0 ? (domain === d || domain.slice(-d.length - 1) === '.' + d) : addr.indexOf(d) >= 0;
+  });
+  if (!known) return false;
+  let auth = '';
+  try { auth = String(m.getHeader('Authentication-Results') || ''); } catch (e) { /* 読めないときは、アドレスだけで判断する */ }
+  return !/\bdmarc=fail\b/i.test(auth);
+}
+
 function kakeiboImport_(lookback) {
   const props = PropertiesService.getScriptProperties();
   let done = [];
@@ -101,6 +120,7 @@ function kakeiboImport_(lookback) {
     for (let i = 0; i < msgs.length; i++) {
       const m = msgs[i], id = m.getId();
       if (doneSet[id]) continue;
+      if (!kakeiboGenuine_(m)) { Logger.log('差出人が確認できないメールを飛ばしました: ' + m.getFrom()); ids.push(id); doneSet[id] = true; continue; }
       const res = UrlFetchApp.fetch(KAKEIBO_WORKER_URL.replace(/\/+$/, '') + '/api/mail', {
         method: 'post',
         contentType: 'application/json',

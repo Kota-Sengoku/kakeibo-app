@@ -60,3 +60,13 @@ ok(e5.trig.map((t) => t.getHandlerFunction()).join(',') === 'kakeiboRun', '設�
 // 名前が、ほかのスクリプトとぶつからない(すべて kakeibo / KAKEIBO_ で始まる)
 const names = [...mailSrc.matchAll(/^(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
 ok(names.length > 0 && names.every((n) => /^(kakeibo|KAKEIBO_)/.test(n)), 'Apps Script: 全体の名前は、すべて kakeibo / KAKEIBO_ で始まる(同じプロジェクトの、ほかのスクリプトとぶつからない) ' + names.filter((n) => !/^(kakeibo|KAKEIBO_)/.test(n)).join(','));
+
+// 偽の差出人: 名前の欄にカード会社のアドレスを書いただけのメール・なりすまし判定のメールは、送らない
+{
+  const list = [['a', '三井住友カード <statement@vpass.ne.jp>'], ['b', '"vpass.ne.jp" <x@evil.example>'], ['c', 'x@vpass.ne.jp.evil.example'], ['d', 'x@evilvpass.ne.jp'], ['e', 'JCB <a@mail.jcb.co.jp>', 'mx.google.com; spf=fail; dmarc=fail (p=NONE)'], ['f', 'JCB <a@mail.jcb.co.jp>', 'mx.google.com; dkim=pass; dmarc=pass']];
+  const e = makeEnv(); vm.runInContext(mailSrc, e.ctx);
+  e.ctx.GmailApp.search = (q, s) => (s ? [] : list.map(([id, from, auth]) => ({ getMessages: () => [{ getId: () => id, getFrom: () => from, getSubject: () => 'ご利用', getPlainBody: () => 'x', getHeader: () => auth || '' }] })));
+  vm.runInContext('kakeiboRun()', e.ctx);
+  const got = e.posts.map((p) => JSON.parse(p.opt.payload).id).join('');
+  ok(got === 'af', '攻撃(偽の差出人): 本物のアドレスのメールだけを取り込む(' + got + ')');
+}

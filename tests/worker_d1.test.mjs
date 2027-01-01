@@ -54,7 +54,7 @@ const big = Array.from({ length: 200 }, (_, i) => rec('big' + i, '店' + i, -100
 r = await call('POST', '/api/import', big);
 ok(r.body.added === 200 && DB.calls <= 5, `D1: 200件を、1回の送信で取り込める(DBの呼び出し ${DB.calls}回)`);
 r = await call('POST', '/api/import', Array.from({ length: 201 }, (_, i) => rec('x' + i, 'x', -1)));
-ok(r.status === 500 && /200件/.test(r.body.error), 'D1: 200件を超える送信は、断る');
+ok(r.status === 400 && /200件/.test(r.body.error), 'D1: 200件を超える送信は、断る');
 // ページ(4,000件ずつ)
 for (let k = 0; k < 20; k++) await call('POST', '/api/import', Array.from({ length: 200 }, (_, i) => rec('p' + k + '_' + i, 'P', -10)));
 const countRes = await call('GET', '/api/info');
@@ -77,7 +77,7 @@ ok(og && og.amount_value === -2413 && og.date === '2026年10月22日00時01分' 
 r = await call('POST', '/api/ingest', { raw: '0:04\n•ll 5G\n背面タップ\nたにぐちゆいさんから受け取る\n2026年10月22日00時04分\n+1,000円\n受け取り完了' });
 ok(r.body.merchant === 'たにぐちゆいさんから受け取る' && r.body.status === 'confirmed', 'D1: 「受け取り完了」の画面は、「〇〇さんから受け取る」・確定になる');
 r = await call('POST', '/api/ingest', { raw: '' });
-ok(r.status === 500, 'D1: 空の読み取り結果は、断る');
+ok(r.status === 400, 'D1: 空の読み取り結果は、断る');
 // Notionから引っ越し(Notionのふり)
 const origFetch = globalThis.fetch;
 const props = (m, v, id, extra = {}) => ({ merchant: { title: [{ plain_text: m }] }, amount: { rich_text: [{ plain_text: String(Math.abs(v)) }] }, amount_value: { number: v }, date: { rich_text: [{ plain_text: '2026/09/01 10:00:00' }] }, captured_at: { rich_text: [] }, raw: { rich_text: [] }, tx_id: { rich_text: [{ plain_text: id }] }, source: { select: { name: 'paypay_csv' } }, status: { select: { name: 'confirmed' } }, transaction_type: { rich_text: [{ plain_text: '支払い' }] }, deleted: { checkbox: !!extra.deleted } });
@@ -168,7 +168,7 @@ r = await rawCall('GET', '/api/info', { 'X-App-Key': env.APP_KEY, 'CF-Connecting
 ok(r.status === 200, '安全: ほかの接続元は、影響を受けない');
 // 大きさ
 r = await rawCall('POST', '/api/import', { 'X-App-Key': env.APP_KEY, 'Content-Type': J, 'CF-Connecting-IP': '7.7.7.7' }, JSON.stringify([{ id: 'big', merchant: 'x'.repeat(2000000) }]));
-ok(r.status === 500 && /大きすぎ/.test(r.body.error), '安全: 大きすぎるデータ(約1MB超)は、断る');
+ok(r.status === 413 && /大きすぎ/.test(r.body.error), '安全: 大きすぎるデータ(約1MB超)は、断る');
 await new Promise((x) => setTimeout(x, 10)); const tLong = new Date().toISOString(); await new Promise((x) => setTimeout(x, 10));
 r = await rawCall('POST', '/api/import', { 'X-App-Key': env.APP_KEY, 'Content-Type': J, 'CF-Connecting-IP': '7.7.7.7' }, JSON.stringify([{ id: 'long1', merchant: 'あ'.repeat(5000), raw: 'r'.repeat(20000) }]));
 const got = (await rawCall('GET', '/api/transactions?since=' + encodeURIComponent(tLong), { 'X-App-Key': env.APP_KEY, 'CF-Connecting-IP': '7.7.7.7' })).body.records.find((x) => x.id === 'long1');

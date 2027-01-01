@@ -11,6 +11,7 @@
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { stamp } from './csp.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const target = process.argv[2];
@@ -18,6 +19,7 @@ if (!['beta', 'stable'].includes(target)) {
   console.error('使い方: node tools/release.mjs beta | stable');
   process.exit(1);
 }
+stamp(path.join(root, 'src', 'index.html'));      // プログラムの指紋(CSP)を、いまの中身に合わせる
 const FILES = ['index.html', 'sw.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon.svg', 'worker.js', 'mail.gs', 'release.json'];
 const dest = target === 'beta' ? path.join(root, 'beta') : root;
 mkdirSync(dest, { recursive: true });
